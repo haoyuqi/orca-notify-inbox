@@ -10,7 +10,16 @@
 | `src/worker/lifecycle.ts` | `WorkerLifecycleManager` owning managed listeners, timers, panel/event subscriptions, status bar health updates, and idempotent `dispose()`. |
 | `src/worker/diagnostics.ts` | Orca Host API version, required/optional method, and capability diagnostics (`supported`, `degraded`, `unsupported`). |
 | `src/worker/types.ts` | Shared TypeScript interfaces for the Orca worker context, diagnostics, and lifecycle snapshots. |
-| `src/index.ts` | Public metadata and worker lifecycle/diagnostic exports compiled to `dist/`. |
+
+## Configuration loading and validation
+
+| Path | Responsibility |
+| --- | --- |
+| `src/config/loader.ts` | Loads `schemaVersion: 2` global `config.json` and `callers/<callerId>.json` files with `0700`/`0600`/`0400` ownership/mode checks, `O_NOFOLLOW` symlink rejection, 64 KiB file size cap, 128 caller cap, dangerous path checks, global key/hash uniqueness, and usable-credential gating (`shouldListen`). |
+| `src/config/strict-json.ts` | Strict JSON parser rejecting duplicate keys, `__proto__`, and excessive nesting depth. |
+| `src/config/listen-address.ts` | Strictly validates private IPv4/IPv6 listen literals (`127.0.0.1:6766` default) and normalizes socket `remoteAddress`. |
+| `src/config/types.ts` | Typed configuration models and sanitized `ConfigError` codes. |
+| `src/index.ts` | Public metadata, worker lifecycle/diagnostic, and config loader exports compiled to `dist/`. |
 
 ## Build and quality pipeline
 
