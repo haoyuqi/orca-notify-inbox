@@ -1,0 +1,107 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional SemVer tag (vX.Y.Z) to validate in dry-run mode without publishing.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate release (dry-run)
+    if: >-
+      github.repository == 'haoyuqi/orca-notify-inbox' &&
+      ((github.event_name == 'push' && github.event.created && !github.event.deleted && !github.event.forced) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.dryrun.outputs.tag }}
+      sha: ${{ steps.dryrun.outputs.sha }}
+    steps:
+      - name: Verify repository is public
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: test "$(gh api "repos/$GH_REPO" --jq .visibility)" = public
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies and build
+        run: npm ci && npm run build
+
+      - name: Verify release dry-run script tests
+        run: node --test scripts/release-dry-run.test.mjs
+
+      - name: Verify main ancestry on tag push
+        if: github.event_name == 'push'
+        run: |
+          git fetch origin main --depth=1 || git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - name: Run release dry-run checks (no external writes)
+        id: dryrun
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+        run: |
+          node scripts/release-dry-run.mjs
+          resolved_tag="${RELEASE_TAG:-v$(node -p "JSON.parse(require('node:fs').readFileSync('package.json','utf8')).version")}"
+          echo "tag=$resolved_tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+  acceptance:
+    name: Release acceptance
+    needs: validate
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Create GitHub Release
+    needs: [validate, acceptance]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish verified tag release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+          RELEASE_SHA: ${{ needs.validate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if existing=$(gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" --jq .id 2>&1); then
+            echo "Release $RELEASE_TAG already exists."
+            exit 0
+          elif [[ "$existing" != *'(HTTP 404)' ]]; then
+            echo 'Could not verify whether the release already exists.' >&2
+            exit 1
+          fi
+          remote_sha=$(gh api "repos/$GH_REPO/commits/refs/tags/$RELEASE_TAG" --jq .sha)
+          if [[ "$remote_sha" != "$RELEASE_SHA" ]]; then
+            echo 'The remote tag has moved since validation.' >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --generate-notes

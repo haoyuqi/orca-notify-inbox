@@ -1,0 +1,36 @@
+{
+  "name": "orca-notify-inbox",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Direct notification inbox and Agent handoff plugin for Orca.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haoyuqi/orca-notify-inbox.git"
+  },
+  "type": "module",
+  "packageManager": "npm@11.19.1",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "files": [
+    "orca-plugin.json",
+    "LICENSE",
+    "README.md",
+    "SECURITY.md",
+    "dist/"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc --noEmit",
+    "test": "node --test test/unit/*.test.ts scripts/*.test.mjs",
+    "test:host": "node --test test/host/*.test.ts",
+    "test:e2e": "node --test test/e2e/*.test.ts",
+    "test:coverage": "node --experimental-test-coverage --test-coverage-include='src/**/*.ts' --test-coverage-include='scripts/*.mjs' --test test/unit/*.test.ts scripts/*.test.mjs test/e2e/*.test.ts",
+    "release:dry-run": "node scripts/release-dry-run.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.9.3"
+  }
+}
