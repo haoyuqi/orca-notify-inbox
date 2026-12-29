@@ -18,6 +18,7 @@
     "LICENSE",
     "README.md",
     "SECURITY.md",
+    "panel/",
     "dist/"
   ],
   "scripts": {
