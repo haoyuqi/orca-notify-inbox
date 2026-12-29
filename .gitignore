@@ -1,0 +1,27 @@
+# Dependencies and build outputs
+node_modules/
+dist/
+build/
+coverage/
+*.tgz
+
+# Local credentials, configuration, and runtime data
+.env
+.env.*
+config.json
+callers/
+attachments/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.sock
+.local/
+
+# Temporary files, logs, and OS/editor metadata
+tmp/
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
