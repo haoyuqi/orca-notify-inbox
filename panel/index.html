@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Orca Notify Inbox</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+        background: var(--orca-background, #111318);
+        color: var(--orca-foreground, #e6e8ee);
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .card {
+        border: 1px solid rgba(128, 128, 128, 0.25);
+        border-radius: 8px;
+        padding: 12px 14px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 15px;
+      }
+      .meta {
+        opacity: 0.8;
+        font-size: 12px;
+      }
+      .status {
+        margin-top: 10px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>Orca Notify Inbox</h1>
+      <div class="meta">Host-local notification receiver and inbox</div>
+      <div id="status" class="status">Connecting to resident worker...</div>
+    </main>
+    <script>
+      (async () => {
+        const el = document.getElementById('status');
+        if (!el) return;
+        const host = window.orca && window.orca.host;
+        if (!host || typeof host.call !== 'function') {
+          el.textContent = 'Unsupported runtime: window.orca.host is unavailable.';
+          return;
+        }
+        try {
+          const res = await host.call('plugin.request', { name: 'runtime.status' });
+          const out = res && res.output ? res.output : res;
+          el.textContent = JSON.stringify(out, null, 2);
+        } catch (err) {
+          el.textContent = 'Worker unavailable: ' + (err && err.message ? err.message : String(err));
+        }
+      })();
+    </script>
+  </body>
+</html>

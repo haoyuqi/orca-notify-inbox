@@ -4,15 +4,38 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-describe('build and pipeline e2e smoke', () => {
-  it('imports compiled build output from dist/index.js', async () => {
+describe('build, manifest, and pipeline e2e smoke', () => {
+  it('imports compiled build output and default worker entrypoint from dist/', async () => {
     const distEntry = path.resolve('dist/index.js');
-    if (!fs.existsSync(distEntry)) {
+    const workerEntry = path.resolve('dist/worker/main.js');
+    if (!fs.existsSync(distEntry) || !fs.existsSync(workerEntry)) {
       execFileSync('npm', ['run', 'build'], { stdio: 'pipe' });
     }
     const mod = await import(`file://${distEntry}`);
     const meta = mod.getPluginMetadata();
     assert.equal(meta.id, 'notify-inbox');
     assert.equal(meta.version, '0.1.0');
+
+    const workerMod = await import(`file://${workerEntry}`);
+    assert.equal(typeof workerMod.default, 'function');
+  });
+
+  it('passes release dry-run CLI against the repository manifest, license, and file allowlist', () => {
+    const raw = execFileSync('node', ['scripts/release-dry-run.mjs', '--tag', 'v0.1.0'], {
+      encoding: 'utf8',
+    });
+    const result = JSON.parse(raw) as {
+      ok: boolean;
+      manifestId: string | null;
+      externalWrites: boolean;
+      files: string[];
+      errors: string[];
+    };
+    assert.equal(result.ok, true, result.errors.join('; '));
+    assert.equal(result.manifestId, 'notify-inbox');
+    assert.equal(result.externalWrites, false);
+    assert.ok(result.files.includes('orca-plugin.json'));
+    assert.ok(result.files.includes('panel/index.html'));
+    assert.ok(result.files.includes('dist/worker/main.js'));
   });
 });
