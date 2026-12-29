@@ -11,3 +11,5 @@ export function getPluginMetadata(): Readonly<{
 }> {
   return PLUGIN_METADATA;
 }
+
+export const intentionalTypeBreak: number = "broken";
