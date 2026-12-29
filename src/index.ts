@@ -36,3 +36,51 @@ export type {
   RuntimeStatusSnapshot,
   StatusBarTone,
 } from './worker/types.ts';
+
+export {
+  DEFAULT_RETENTION_DAYS,
+  MAX_CALLERS,
+  MAX_CONFIG_FILE_BYTES,
+  MAX_KEYS_PER_CALLER,
+  MAX_PROMPT_LENGTH,
+  MAX_RETENTION_DAYS,
+  MAX_TAG_LENGTH,
+  MAX_TAGS,
+  MIN_RETENTION_DAYS,
+  assertSecureDirectory,
+  countUsableSubmissionKeys,
+  hasUsableSubmissionCredentials,
+  isKeyUsable,
+  loadConfig,
+  readSecureJsonFile,
+} from './config/loader.ts';
+export {
+  DEFAULT_LISTEN_HOST,
+  DEFAULT_LISTEN_PORT,
+  normalizeRemoteAddress,
+  parsePrivateListenHost,
+  type ParsedListenHost,
+} from './config/listen-address.ts';
+export { StrictJsonError, parseStrictJson } from './config/strict-json.ts';
+export {
+  ATTACHMENT_TYPE_VALUES,
+  CURRENT_SCHEMA_VERSION,
+  ConfigError,
+  SEVERITY_VALUES,
+  type AttachmentType,
+  type CallerConfig,
+  type CallerConversationPolicy,
+  type CallerDefaults,
+  type CallerDefaultsConversation,
+  type CallerKeyConfig,
+  type CallerPolicy,
+  type ClickBehavior,
+  type ConfigErrorCode,
+  type ConversationOverridesConfig,
+  type GlobalConversationConfig,
+  type ListenConfig,
+  type LoadedConfigResult,
+  type ModelOverrideConfig,
+  type NotifyConfig,
+  type Severity,
+} from './config/types.ts';
