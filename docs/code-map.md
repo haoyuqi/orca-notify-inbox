@@ -21,7 +21,15 @@
 | `src/config/types.ts` | Typed configuration models and sanitized `ConfigError` codes. |
 | `src/auth/caller-auth.ts` | Strict single-Bearer extraction, `pn_<keyId>.<secret>` token parsing, SHA-256 constant-time `CallerAuthenticator`, legacy key indexing, key rotation/revocation checks, and `canAccessCallerData` ownership verifier. |
 | `src/auth/types.ts` | Typed authentication inputs, uniform `401` failure result, caller identity, and resolved policy interfaces. |
-| `src/index.ts` | Public metadata, worker lifecycle/diagnostic, auth, and config loader exports compiled to `dist/`. |
+
+## Persistence and retention
+
+| Path | Responsibility |
+| --- | --- |
+| `src/store/event-store.ts` | Host-isolated `node:sqlite` (`DatabaseSync`) event store (`stateDir/events.sqlite`, `0600` file mode, WAL, foreign keys), pre-delivery `'failed'` persistence with `(owner_id, idempotency_key)` idempotency, separate delivery lifecycle vs inbox read state, keyset inbox listing, and transactional `PRAGMA user_version` (`0 -> 1 -> 2`) migrations. |
+| `src/store/retention.ts` | `sweepExpiredEvents` and `RetentionManager` enforcing 1–365 day retention (30-day default), 5-minute unaccepted one-shot cleanup with in-flight exclusions, explicit-key `'failed'` preservation, and symlink-safe attachment cleanup inside `stateDir/attachments`. |
+| `src/store/types.ts` | Shared TypeScript interfaces for stored events, attachments, inbox queries/cursors, migration hooks, retention results, and `EventStoreError`. |
+| `src/index.ts` | Public metadata, worker lifecycle/diagnostic, config loader, auth, and event store/retention exports compiled to `dist/`. |
 
 ## Build and quality pipeline
 
