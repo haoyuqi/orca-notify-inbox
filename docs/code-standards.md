@@ -23,6 +23,13 @@
 - Support parallel key rotation with up to 5 keys per caller and immediate revocation via `revokedAt`.
 - Bind caller record ownership (`ownerId`) to `(callerId, keyId, tokenHash)` and verify active caller/key status via `canAccessCallerData` so deleting a caller or revoking/replacing keys prevents reuse of a deleted caller's identity against historical records.
 
+## Standard event validation and policy enforcement
+
+- Validate standard wire payloads strictly against the allowed field set, rejecting unknown fields and any forged identity fields (`callerId`, `ownerId`, `caller`, `keyId`) with HTTP `400` `EventValidationError` (`invalid_event`); derive caller identity solely from `AuthenticatedCaller`.
+- Enforce bounded single-line `title` (`1..160`), multiline `body` (`1..32768`, allowing `\t`, `\n`, `\r`), optional `eventKey` (`1..128`, defaulting to a generated UUID with `explicitEventKey: false`), timezone-aware ISO-8601 `timestamp`, 4-level `severity`, `tags` (`0..16`), `clickBehavior`, strict `conversation` overrides, `prompt` (`1..4096`), and basic `attachments` schema (`<= 2` items).
+- Merge caller `defaults` in `applyCallerDefaults` with wire precedence (`source` falling back to `caller.callerId`, `severity` to `'info'`, `clickBehavior` to `'details'`), track `customPrompt: true` only when the request supplied `prompt`, and monotonically upgrade `sensitive = true` when `caller.policy.requireSensitive` is enabled.
+- Enforce caller authorization policies in `authorizeEvent` with HTTP `403` `EventPolicyError`: `allowedSources`, `maxSeverity`, `allowSilentCritical`, `allowAttachments` / `allowedAttachmentTypes`, `conversation.enabled`, `conversation.allowPrompt` (for `customPrompt`), `allowedProjects` / `allowedModels` / `allowedModeIds`, and `globalConfig.conversation` / `conversationOverrides` allowlists when provided.
+
 ## Event store, migrations, and retention
 
 - Persist events to `stateDir/events.sqlite` via Node's built-in `node:sqlite` (`DatabaseSync`) with zero native npm dependencies, enforcing owner-only `0700` `stateDir`, `0600` DB permissions, symlink rejection, `PRAGMA journal_mode = WAL`, and `PRAGMA foreign_keys = ON`.
