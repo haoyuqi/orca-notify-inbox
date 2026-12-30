@@ -197,7 +197,6 @@ async function callHostWithTimeout<T>(
         cleanup();
         reject(new DeliveryTimeoutError(`Native notification delivery timed out after ${timeoutMs}ms`));
       }, timeoutMs);
-      timer.unref?.();
     }
 
     hostPromise.then(
