@@ -30,6 +30,13 @@
 - Merge caller `defaults` in `applyCallerDefaults` with wire precedence (`source` falling back to `caller.callerId`, `severity` to `'info'`, `clickBehavior` to `'details'`), track `customPrompt: true` only when the request supplied `prompt`, and monotonically upgrade `sensitive = true` when `caller.policy.requireSensitive` is enabled.
 - Enforce caller authorization policies in `authorizeEvent` with HTTP `403` `EventPolicyError`: `allowedSources`, `maxSeverity`, `allowSilentCritical`, `allowAttachments` / `allowedAttachmentTypes`, `conversation.enabled`, `conversation.allowPrompt` (for `customPrompt`), `allowedProjects` / `allowedModels` / `allowedModeIds`, and `globalConfig.conversation` / `conversationOverrides` allowlists when provided.
 
+## Declarative webhook mapping
+
+- Compile caller mapping rules via `compileCallerMapping`, strictly allowing only event-data fields (`title`, `body`, `source`, `severity`, `timestamp`, `eventKey`, `sensitive`, `silent`, `tags`) and explicitly rejecting `conversation`, `prompt`, `attachments`, `clickBehavior`, forged identity keys, and unknown fields with `MappingCompileError`.
+- Bound mapping complexity at compile time: reject prototype-chain segments (`__proto__`, `constructor`, `prototype`), paths deeper than `8` dot segments or `16` traversal ops, negative or out-of-range array indices (`0..99`), candidate fallback arrays larger than `8`, templates over `4,096` chars or `32` placeholders, `128` total path references, `64` `valueMap` entries, and `16` tag rules/keys.
+- Permit opt-in UTF-16-safe truncation (`truncate` / `maxLength`) exclusively on `title` and `body` without ever splitting surrogate pairs.
+- Evaluate mappings via `executeCompiledMapping` without mutating payloads or reading inherited properties (`Object.hasOwn` on plain objects), throwing HTTP `400` `MappingInputError` (`invalid_mapping_input`) when required mapped values are missing/empty or values fail rule evaluation, and route mapped events through `mapAndAuthorizeWebhookEvent` (`validateStandardWireEvent` -> `applyCallerDefaults` -> `authorizeEvent`) so caller defaults and least-privilege policies are enforced uniformly.
+
 ## Event store, migrations, and retention
 
 - Persist events to `stateDir/events.sqlite` via Node's built-in `node:sqlite` (`DatabaseSync`) with zero native npm dependencies, enforcing owner-only `0700` `stateDir`, `0600` DB permissions, symlink rejection, `PRAGMA journal_mode = WAL`, and `PRAGMA foreign_keys = ON`.
