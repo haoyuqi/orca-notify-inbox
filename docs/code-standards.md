@@ -15,3 +15,10 @@
 - Bind HTTP submission strictly to private IPv4 or IPv6 literals (`127.0.0.1:6766` by default); reject wildcards (`0.0.0.0`, `::`), hostnames, link-local, multicast, and public IPs.
 - Reject dangerous directory paths (relative paths, `.` / `..` segments, control characters, or filesystem root `/`) in `conversation.cwd` and `conversationOverrides.projects`.
 - Require globally unique key IDs and `sha256:` token hashes across all callers, reject `mapping` combined with `policy.conversation.allowPrompt: true`, and start the HTTP listener only when at least one enabled caller has a non-revoked, non-expired key.
+
+## Caller authentication, rotation, and ownership
+
+- Require a single `Authorization: Bearer <token>` header (case-insensitive scheme, single space, no extra tokens, whitespace, or comma-joined duplicates). Return an identical `{ ok: false, status: 401, error: 'unauthorized' }` result for every failure mode (missing/duplicate/malformed header, unknown key, wrong secret, disabled caller, revoked key, or expired key).
+- Use `pn_<keyId>.<secret>` (`^pn_([A-Za-z0-9_-]{4,32})\.([A-Za-z0-9_-]{32,128})$`) for structured tokens indexed by `keyId`; index unstructured tokens only when `legacy: true` is explicitly set on the key, and compare SHA-256 digests with `crypto.timingSafeEqual` (including a dummy digest compare when no key matches).
+- Support parallel key rotation with up to 5 keys per caller and immediate revocation via `revokedAt`.
+- Bind caller record ownership (`ownerId`) to `(callerId, keyId, tokenHash)` and verify active caller/key status via `canAccessCallerData` so deleting a caller or revoking/replacing keys prevents reuse of a deleted caller's identity against historical records.

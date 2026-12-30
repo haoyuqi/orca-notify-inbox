@@ -19,7 +19,9 @@
 | `src/config/strict-json.ts` | Strict JSON parser rejecting duplicate keys, `__proto__`, and excessive nesting depth. |
 | `src/config/listen-address.ts` | Strictly validates private IPv4/IPv6 listen literals (`127.0.0.1:6766` default) and normalizes socket `remoteAddress`. |
 | `src/config/types.ts` | Typed configuration models and sanitized `ConfigError` codes. |
-| `src/index.ts` | Public metadata, worker lifecycle/diagnostic, and config loader exports compiled to `dist/`. |
+| `src/auth/caller-auth.ts` | Strict single-Bearer extraction, `pn_<keyId>.<secret>` token parsing, SHA-256 constant-time `CallerAuthenticator`, legacy key indexing, key rotation/revocation checks, and `canAccessCallerData` ownership verifier. |
+| `src/auth/types.ts` | Typed authentication inputs, uniform `401` failure result, caller identity, and resolved policy interfaces. |
+| `src/index.ts` | Public metadata, worker lifecycle/diagnostic, auth, and config loader exports compiled to `dist/`. |
 
 ## Build and quality pipeline
 
