@@ -123,6 +123,8 @@ export {
   EVENT_STATUS_VALUES,
   EventStoreError,
   STORE_SCHEMA_VERSION,
+  type AdmitEventOptions,
+  type AdmitEventResult,
   type AttachmentMetadata,
   type ConversationTarget,
   type CreateEventInput,
@@ -130,6 +132,7 @@ export {
   type EventStatus,
   type EventStoreErrorCode,
   type EventStoreOptions,
+  type FailedBacklogCounts,
   type InboxCounts,
   type InboxCursor,
   type InboxFilters,
@@ -226,3 +229,27 @@ export {
   type WireAttachment,
   type WireConversationOverride,
 } from './events/types.ts';
+
+export {
+  DEFAULT_CALLER_DELIVERY_CAPACITY,
+  DEFAULT_CALLER_REFILL_INTERVAL_MS,
+  DEFAULT_GLOBAL_DELIVERY_CAPACITY,
+  DEFAULT_GLOBAL_REFILL_INTERVAL_MS,
+  DEFAULT_MAX_TRACKED_RATE_LIMIT_CALLERS,
+  RateLimiter,
+} from './delivery/rate-limiter.ts';
+export {
+  DEFAULT_MAX_EXPLICIT_FAILED_GLOBAL,
+  DEFAULT_MAX_EXPLICIT_FAILED_PER_CALLER,
+  DEFAULT_MAX_ONE_SHOT_FAILED_GLOBAL,
+  DEFAULT_MAX_ONE_SHOT_FAILED_PER_CALLER,
+  SubmissionService,
+} from './delivery/submission-service.ts';
+export type {
+  DeliveryAdapter,
+  NotificationStatusDto,
+  RateLimitConsumeResult,
+  RateLimitSnapshot,
+  RateLimiterOptions,
+  SubmissionServiceOptions,
+} from './delivery/types.ts';

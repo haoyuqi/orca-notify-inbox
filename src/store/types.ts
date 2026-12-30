@@ -74,6 +74,27 @@ export interface CreateEventResult {
   readonly event: StoredEvent;
 }
 
+export interface AdmitEventOptions {
+  readonly maxExplicitFailedPerCaller?: number;
+  readonly maxExplicitFailedGlobal?: number;
+  readonly maxOneShotFailedPerCaller?: number;
+  readonly maxOneShotFailedGlobal?: number;
+  readonly oneShotCutoffIso?: string;
+  readonly inFlightEventIds?: ReadonlySet<string>;
+}
+
+export type AdmitEventResult =
+  | { readonly status: 'created'; readonly event: StoredEvent }
+  | { readonly status: 'existing'; readonly event: StoredEvent }
+  | { readonly status: 'capacity_reached'; readonly scope: 'explicit' | 'one_shot' };
+
+export interface FailedBacklogCounts {
+  readonly explicitGlobal: number;
+  readonly oneShotGlobal: number;
+  readonly explicitCaller?: number;
+  readonly oneShotCaller?: number;
+}
+
 export interface InboxCursor {
   readonly inboxAt: string;
   readonly id: string;
