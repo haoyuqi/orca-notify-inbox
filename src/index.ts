@@ -141,3 +141,38 @@ export {
   type SweepExpiredEventsOptions,
   type SweepResult,
 } from './store/types.ts';
+
+export {
+  DEFAULT_AUTH_FAILURE_ENTRY_TTL_MS,
+  DEFAULT_AUTH_FAILURE_WINDOW_MS,
+  DEFAULT_MAX_AUTH_FAILURES_PER_MINUTE,
+  DEFAULT_MAX_CONCURRENT_BODY_READS,
+  DEFAULT_MAX_CONCURRENT_BODY_READS_PER_CALLER,
+  DEFAULT_MAX_CONNECTIONS_PER_IP,
+  DEFAULT_MAX_GLOBAL_CONNECTIONS,
+  DEFAULT_MAX_TRACKED_IPS,
+  IngressLimiter,
+} from './http/ingress-limiter.ts';
+export {
+  DEFAULT_BODY_READ_TIMEOUT_MS,
+  DEFAULT_CLOSE_TIMEOUT_MS,
+  DEFAULT_HEADERS_TIMEOUT_MS,
+  DEFAULT_KEEP_ALIVE_TIMEOUT_MS,
+  DEFAULT_MAX_HEADER_SIZE_BYTES,
+  DEFAULT_REQUEST_TIMEOUT_MS,
+  SubmitHttpServer,
+  SubmitServerError,
+  createSubmitServer,
+  type SubmitServerErrorCode,
+} from './http/submit-server.ts';
+export type {
+  AuthThrottleStatus,
+  GetNotificationStatusHandler,
+  HttpJsonResponse,
+  HttpRequestMetadata,
+  IngressLimiterOptions,
+  IngressLimiterSnapshot,
+  SubmitNotificationHandler,
+  SubmitServerAddress,
+  SubmitServerOptions,
+} from './http/types.ts';
