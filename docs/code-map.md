@@ -34,13 +34,14 @@
 | `src/events/authorization.ts` | Caller and host policy enforcement (`authorizeEvent`) returning `AuthorizedEvent` or throwing `403` `EventPolicyError` for disallowed sources, severity, silent criticals, attachment MIME types, and conversation/prompt/project/model/modeId overrides. |
 | `src/events/types.ts` | Typed wire/canonical/authorized event interfaces and sanitized `EventValidationError` (`400`) / `EventPolicyError` (`403`) classes. |
 
-## Delivery quota, idempotent retry, and status query
+## Delivery quota, idempotent retry, native delivery, and status query
 
 | Path | Responsibility |
 | --- | --- |
+| `src/delivery/orca-delivery.ts` | Native Orca `notifications.show` delivery adapter (`createOrcaDeliveryAdapter`), UTF-16-safe 120-char push preview & sensitive push redaction (`buildNativeNotificationPayload`), bounded host-call timeouts (`Promise.race` / `AbortSignal`), sanitized outcome hooks, and `{ delivered: false }` remote-relay acceptance semantics. |
 | `src/delivery/rate-limiter.ts` | Dual-bucket in-memory `RateLimiter` enforcing global (`10` capacity, +1 per `6s`) and per-caller (`3` capacity, +1 per `12s`) delivery quotas atomically while exposing only the smaller remaining balance under `scope: 'plugin'`. |
-| `src/delivery/submission-service.ts` | `SubmissionService` coordinating validation, `(ownerId, eventKey)` deduplication, concurrent in-flight delivery sharing, failed-event retry re-authorization against stored snapshots, backlog admission caps, silent acceptance, immediate cleanup of rate-limited one-shot rows, and allowlisted status queries (`GET /v1/notifications/<uuid>`). |
-| `src/delivery/types.ts` | Typed rate-limit snapshots, delivery adapter signature, status DTO, and submission service options. |
+| `src/delivery/submission-service.ts` | `SubmissionService` coordinating validation, `(ownerId, eventKey)` deduplication, concurrent in-flight delivery sharing, failed-event retry re-authorization against stored snapshots, backlog admission caps, silent acceptance, host rate-limit/failure HTTP mapping (`429`/`503`), immediate cleanup of rate-limited one-shot rows, and allowlisted status queries (`GET /v1/notifications/<uuid>`). |
+| `src/delivery/types.ts` | Typed rate-limit snapshots, delivery outcomes/adapter signature (`DeliveryResult`, `DeliveryAdapter`), status DTO, and submission service options. |
 
 ## Persistence and retention
 

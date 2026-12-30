@@ -30,7 +30,23 @@ export interface RateLimiterOptions {
   readonly clock?: () => number;
 }
 
-export type DeliveryAdapter = (event: StoredEvent) => Promise<void> | void;
+export type DeliveryOutcome = 'sent' | 'deduplicated' | 'rate_limited' | 'failed';
+
+export type MobileReceiptStatus = 'unconfirmed';
+
+export interface DeliveryResult {
+  readonly outcome: DeliveryOutcome;
+  readonly retryAfterSeconds?: number;
+  readonly desktopDisplayed?: boolean;
+  readonly hostAccepted?: boolean;
+  readonly mobileReceipt?: MobileReceiptStatus;
+  readonly outcomeUncertain?: boolean;
+  readonly reason?: string;
+}
+
+export type DeliveryAdapter = (
+  event: StoredEvent,
+) => Promise<DeliveryResult | void> | DeliveryResult | void;
 
 export interface NotificationStatusDto {
   readonly id: string;
