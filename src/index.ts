@@ -38,6 +38,31 @@ export type {
 } from './worker/types.ts';
 
 export {
+  ATTACHMENT_MAX_BODY_BYTES,
+  CallerAuthenticator,
+  MAPPING_MAX_BODY_BYTES,
+  STANDARD_MAX_BODY_BYTES,
+  STRUCTURED_TOKEN_RE,
+  canAccessCallerData,
+  deriveCallerOwnerId,
+  extractSingleBearerToken,
+  hashSubmissionToken,
+  parseStructuredToken,
+  resolveCallerPolicy,
+} from './auth/caller-auth.ts';
+export type {
+  AuthFailure,
+  AuthResult,
+  AuthSuccess,
+  AuthenticateInput,
+  AuthenticatedCaller,
+  CallerIdentity,
+  ParsedStructuredToken,
+  ResolvedCallerConversationPolicy,
+  ResolvedCallerPolicy,
+} from './auth/types.ts';
+
+export {
   DEFAULT_RETENTION_DAYS,
   MAX_CALLERS,
   MAX_CONFIG_FILE_BYTES,
