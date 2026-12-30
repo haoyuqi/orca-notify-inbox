@@ -7,12 +7,15 @@ import { SEVERITY_VALUES, type ClickBehavior, type Severity } from '../config/ty
 import {
   EventStoreError,
   STORE_SCHEMA_VERSION,
+  type AdmitEventOptions,
+  type AdmitEventResult,
   type AttachmentMetadata,
   type ConversationTarget,
   type CreateEventInput,
   type CreateEventResult,
   type EventStatus,
   type EventStoreOptions,
+  type FailedBacklogCounts,
   type InboxCounts,
   type InboxCursor,
   type InboxFilters,
@@ -27,6 +30,11 @@ type PreparedStatement = ReturnType<DatabaseSync['prepare']>;
 const MAX_CACHED_DYNAMIC_STATEMENTS = 64;
 const DEFAULT_INBOX_LIMIT = 50;
 const MAX_INBOX_LIMIT = 100;
+const DEFAULT_MAX_EXPLICIT_FAILED_PER_CALLER = 200;
+const DEFAULT_MAX_EXPLICIT_FAILED_GLOBAL = 1_000;
+const DEFAULT_MAX_ONE_SHOT_FAILED_PER_CALLER = 50;
+const DEFAULT_MAX_ONE_SHOT_FAILED_GLOBAL = 200;
+const ONE_SHOT_RETENTION_MS = 5 * 60_000;
 const SEVERITY_SET = new Set<string>(SEVERITY_VALUES);
 const CASED_TARGET_CHAR = /[\p{Lowercase}\u0307]/u;
 const NON_ASCII_CASED_TARGET_CHAR = new RegExp('[\\u0080-\\u{10ffff}]', 'u');
@@ -296,6 +304,9 @@ export class EventStore {
   private readonly attachmentRowsStmt: PreparedStatement;
   private readonly purgeExpiredStmt: PreparedStatement;
   private readonly purgeFailedOneShotStmt: PreparedStatement;
+  private readonly countCallerFailedStmt: PreparedStatement;
+  private readonly countGlobalFailedStmt: PreparedStatement;
+  private readonly deleteFailedOneShotStmt: PreparedStatement;
 
   constructor(stateDir: string, options: EventStoreOptions = {}) {
     assertSecureDirectory(stateDir, 'state');
@@ -414,6 +425,21 @@ export class EventStore {
         WHERE explicit_event_key = 0 AND status = 'failed'
           AND accepted_at IS NULL AND opened_at IS NULL AND created_at < ?
       `);
+      this.countCallerFailedStmt = this.database.prepare(`
+        SELECT COUNT(*) AS cnt
+        FROM events
+        WHERE status = 'failed' AND explicit_event_key = ? AND owner_id = ?
+      `);
+      this.countGlobalFailedStmt = this.database.prepare(`
+        SELECT COUNT(*) AS cnt
+        FROM events
+        WHERE status = 'failed' AND explicit_event_key = ?
+      `);
+      this.deleteFailedOneShotStmt = this.database.prepare(`
+        DELETE FROM events
+        WHERE id = ? AND explicit_event_key = 0 AND status = 'failed'
+          AND accepted_at IS NULL AND opened_at IS NULL
+      `);
     } catch (error) {
       this.closed = true;
       this.database.close();
@@ -435,61 +461,115 @@ export class EventStore {
    */
   createEvent(input: CreateEventInput): CreateEventResult {
     this.assertOpen();
-    const ownerId = assertNonEmptyString(input.ownerId, 'ownerId');
-    const idempotencyKey = assertNonEmptyString(input.idempotencyKey, 'idempotencyKey');
-    const source = assertNonEmptyString(input.source, 'source');
-    const title = assertNonEmptyString(input.title, 'title');
-    if (typeof input.body !== 'string') {
-      throw new EventStoreError('STORE_INVALID_VALUE', 'body must be a string');
-    }
-    if (!SEVERITY_SET.has(input.severity)) {
-      throw new EventStoreError('STORE_INVALID_VALUE', `Invalid severity "${String(input.severity)}"`);
-    }
-
-    const clickBehavior = input.clickBehavior ?? 'details';
-    if (clickBehavior !== 'details' && clickBehavior !== 'conversation') {
-      throw new EventStoreError('STORE_INVALID_VALUE', 'clickBehavior must be "details" or "conversation"');
-    }
-
-    const tags = input.tags ? [...input.tags] : [];
-    if (tags.length > MAX_TAGS) {
-      throw new EventStoreError('STORE_INVALID_VALUE', `tags exceeds maximum of ${MAX_TAGS}`);
-    }
-
-    const createdAt = toUtcIso(input.createdAt, 'createdAt');
-    const id = randomUUID();
-    const attachments = input.attachments ? [...input.attachments] : [];
-
-    const inserted = this.insertEventStmt.get(
-      id,
-      ownerId,
-      idempotencyKey,
-      input.explicitEventKey === false ? 0 : 1,
-      source,
-      input.severity,
-      title,
-      input.body,
-      input.sensitive ? 1 : 0,
-      input.silent ? 1 : 0,
-      JSON.stringify(tags),
-      clickBehavior,
-      JSON.stringify(attachments),
-      input.conversationId ?? null,
-      input.conversationTarget ? JSON.stringify(input.conversationTarget) : null,
-      input.conversationPrompt ?? null,
-      input.customPrompt ? 1 : 0,
-      createdAt,
-    ) as Record<string, unknown> | undefined;
+    const prepared = this.prepareEventInsert(input);
+    const inserted = this.insertPreparedEvent(prepared);
 
     if (inserted) {
-      return { created: true, event: this.toEvent(inserted) };
+      return { created: true, event: inserted };
     }
 
-    const existing = this.getByOwnerAndKey(ownerId, idempotencyKey);
+    const existing = this.getByOwnerAndKey(prepared.ownerId, prepared.idempotencyKey);
     if (!existing) {
       throw new Error('Failed to load existing event after idempotency conflict');
     }
     return { created: false, event: existing };
+  }
+
+  /**
+   * Atomically look up an existing explicit-key event or enforce failed-event backlog
+   * admission caps before inserting a new `'failed'` event row.
+   */
+  admitEvent(input: CreateEventInput, options: AdmitEventOptions = {}): AdmitEventResult {
+    this.assertOpen();
+    const prepared = this.prepareEventInsert(input);
+    const isExplicit = prepared.explicitEventKey === 1;
+    const callerCap = isExplicit
+      ? (options.maxExplicitFailedPerCaller ?? DEFAULT_MAX_EXPLICIT_FAILED_PER_CALLER)
+      : (options.maxOneShotFailedPerCaller ?? DEFAULT_MAX_ONE_SHOT_FAILED_PER_CALLER);
+    const globalCap = isExplicit
+      ? (options.maxExplicitFailedGlobal ?? DEFAULT_MAX_EXPLICIT_FAILED_GLOBAL)
+      : (options.maxOneShotFailedGlobal ?? DEFAULT_MAX_ONE_SHOT_FAILED_GLOBAL);
+    const oneShotCutoffIso =
+      options.oneShotCutoffIso !== undefined
+        ? toUtcIso(options.oneShotCutoffIso, 'oneShotCutoffIso')
+        : new Date(Date.parse(prepared.createdAt) - ONE_SHOT_RETENTION_MS).toISOString();
+    const excluded =
+      options.inFlightEventIds && options.inFlightEventIds.size > 0
+        ? [...options.inFlightEventIds]
+        : [];
+
+    this.database.exec('BEGIN IMMEDIATE');
+    try {
+      if (isExplicit) {
+        const existingRow = this.getByOwnerAndKeyStmt.get(
+          prepared.ownerId,
+          prepared.idempotencyKey,
+        ) as Record<string, unknown> | undefined;
+        if (existingRow) {
+          this.database.exec('COMMIT');
+          return { status: 'existing', event: this.toEvent(existingRow) };
+        }
+      }
+
+      let callerCount = this.countCallerFailed(prepared.explicitEventKey, prepared.ownerId);
+      let globalCount = this.countGlobalFailed(prepared.explicitEventKey);
+
+      if (!isExplicit && (callerCount >= callerCap || globalCount >= globalCap)) {
+        const reclaimed = this.deleteExpiredFailedOneShotInTxn(oneShotCutoffIso, excluded);
+        if (reclaimed > 0) {
+          callerCount = this.countCallerFailed(0, prepared.ownerId);
+          globalCount = this.countGlobalFailed(0);
+        }
+      }
+
+      if (callerCount >= callerCap || globalCount >= globalCap) {
+        this.database.exec('COMMIT');
+        return {
+          status: 'capacity_reached',
+          scope: isExplicit ? 'explicit' : 'one_shot',
+        };
+      }
+
+      const inserted = this.insertPreparedEvent(prepared);
+      if (inserted) {
+        this.database.exec('COMMIT');
+        return { status: 'created', event: inserted };
+      }
+
+      const existing = this.getByOwnerAndKey(prepared.ownerId, prepared.idempotencyKey);
+      this.database.exec('COMMIT');
+      if (!existing) {
+        throw new Error('Failed to load existing event after idempotency conflict');
+      }
+      return { status: 'existing', event: existing };
+    } catch (error) {
+      this.database.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  /**
+   * Immediately remove an unaccepted one-shot `'failed'` row (for example when definitively
+   * rate-limited) so it does not occupy failed backlog capacity.
+   */
+  deleteFailedOneShot(id: string): boolean {
+    this.assertOpen();
+    return Number(this.deleteFailedOneShotStmt.run(id).changes) > 0;
+  }
+
+  getFailedBacklogCounts(ownerId?: string): FailedBacklogCounts {
+    this.assertOpen();
+    const explicitGlobal = this.countGlobalFailed(1);
+    const oneShotGlobal = this.countGlobalFailed(0);
+    if (ownerId === undefined) {
+      return { explicitGlobal, oneShotGlobal };
+    }
+    return {
+      explicitGlobal,
+      oneShotGlobal,
+      explicitCaller: this.countCallerFailed(1, ownerId),
+      oneShotCaller: this.countCallerFailed(0, ownerId),
+    };
   }
 
   markAccepted(id: string, acceptedAt?: string | Date): StoredEvent | undefined {
@@ -688,7 +768,6 @@ export class EventStore {
 
       if (excluded.length === 0) {
         deletedVisibleCount = Number(this.purgeExpiredStmt.run(cutoffIso, cutoffIso).changes);
-        deletedOneShotFailedCount = Number(this.purgeFailedOneShotStmt.run(oneShotCutoffIso).changes);
       } else {
         const placeholders = excluded.map(() => '?').join(', ');
         const expiredStmt = this.database.prepare(`
@@ -700,15 +779,8 @@ export class EventStore {
             AND id NOT IN (${placeholders})
         `);
         deletedVisibleCount = Number(expiredStmt.run(cutoffIso, cutoffIso, ...excluded).changes);
-
-        const oneShotStmt = this.database.prepare(`
-          DELETE FROM events
-          WHERE explicit_event_key = 0 AND status = 'failed'
-            AND accepted_at IS NULL AND opened_at IS NULL AND created_at < ?
-            AND id NOT IN (${placeholders})
-        `);
-        deletedOneShotFailedCount = Number(oneShotStmt.run(oneShotCutoffIso, ...excluded).changes);
       }
+      deletedOneShotFailedCount = this.deleteExpiredFailedOneShotInTxn(oneShotCutoffIso, excluded);
 
       this.database.exec('COMMIT');
       return { deletedVisibleCount, deletedOneShotFailedCount };
@@ -742,6 +814,122 @@ export class EventStore {
     if (this.closed) {
       throw new EventStoreError('STORE_CLOSED', 'EventStore is closed');
     }
+  }
+
+  private prepareEventInsert(input: CreateEventInput): {
+    readonly id: string;
+    readonly ownerId: string;
+    readonly idempotencyKey: string;
+    readonly explicitEventKey: 0 | 1;
+    readonly source: string;
+    readonly severity: Severity;
+    readonly title: string;
+    readonly body: string;
+    readonly sensitive: 0 | 1;
+    readonly silent: 0 | 1;
+    readonly tagsJson: string;
+    readonly clickBehavior: ClickBehavior;
+    readonly attachmentsJson: string;
+    readonly conversationId: string | null;
+    readonly conversationTargetJson: string | null;
+    readonly conversationPrompt: string | null;
+    readonly customPrompt: 0 | 1;
+    readonly createdAt: string;
+  } {
+    const ownerId = assertNonEmptyString(input.ownerId, 'ownerId');
+    const idempotencyKey = assertNonEmptyString(input.idempotencyKey, 'idempotencyKey');
+    const source = assertNonEmptyString(input.source, 'source');
+    const title = assertNonEmptyString(input.title, 'title');
+    if (typeof input.body !== 'string') {
+      throw new EventStoreError('STORE_INVALID_VALUE', 'body must be a string');
+    }
+    if (!SEVERITY_SET.has(input.severity)) {
+      throw new EventStoreError('STORE_INVALID_VALUE', `Invalid severity "${String(input.severity)}"`);
+    }
+
+    const clickBehavior = input.clickBehavior ?? 'details';
+    if (clickBehavior !== 'details' && clickBehavior !== 'conversation') {
+      throw new EventStoreError('STORE_INVALID_VALUE', 'clickBehavior must be "details" or "conversation"');
+    }
+
+    const tags = input.tags ? [...input.tags] : [];
+    if (tags.length > MAX_TAGS) {
+      throw new EventStoreError('STORE_INVALID_VALUE', `tags exceeds maximum of ${MAX_TAGS}`);
+    }
+
+    return {
+      id: randomUUID(),
+      ownerId,
+      idempotencyKey,
+      explicitEventKey: input.explicitEventKey === false ? 0 : 1,
+      source,
+      severity: input.severity,
+      title,
+      body: input.body,
+      sensitive: input.sensitive ? 1 : 0,
+      silent: input.silent ? 1 : 0,
+      tagsJson: JSON.stringify(tags),
+      clickBehavior,
+      attachmentsJson: JSON.stringify(input.attachments ? [...input.attachments] : []),
+      conversationId: input.conversationId ?? null,
+      conversationTargetJson: input.conversationTarget ? JSON.stringify(input.conversationTarget) : null,
+      conversationPrompt: input.conversationPrompt ?? null,
+      customPrompt: input.customPrompt ? 1 : 0,
+      createdAt: toUtcIso(input.createdAt, 'createdAt'),
+    };
+  }
+
+  private insertPreparedEvent(
+    prepared: ReturnType<EventStore['prepareEventInsert']>,
+  ): StoredEvent | undefined {
+    const row = this.insertEventStmt.get(
+      prepared.id,
+      prepared.ownerId,
+      prepared.idempotencyKey,
+      prepared.explicitEventKey,
+      prepared.source,
+      prepared.severity,
+      prepared.title,
+      prepared.body,
+      prepared.sensitive,
+      prepared.silent,
+      prepared.tagsJson,
+      prepared.clickBehavior,
+      prepared.attachmentsJson,
+      prepared.conversationId,
+      prepared.conversationTargetJson,
+      prepared.conversationPrompt,
+      prepared.customPrompt,
+      prepared.createdAt,
+    ) as Record<string, unknown> | undefined;
+    return row ? this.toEvent(row) : undefined;
+  }
+
+  private countCallerFailed(explicitFlag: 0 | 1, ownerId: string): number {
+    const row = this.countCallerFailedStmt.get(explicitFlag, ownerId) as { cnt: number } | undefined;
+    return Number(row?.cnt ?? 0);
+  }
+
+  private countGlobalFailed(explicitFlag: 0 | 1): number {
+    const row = this.countGlobalFailedStmt.get(explicitFlag) as { cnt: number } | undefined;
+    return Number(row?.cnt ?? 0);
+  }
+
+  private deleteExpiredFailedOneShotInTxn(
+    oneShotCutoffIso: string,
+    excluded: readonly string[],
+  ): number {
+    if (excluded.length === 0) {
+      return Number(this.purgeFailedOneShotStmt.run(oneShotCutoffIso).changes);
+    }
+    const placeholders = excluded.map(() => '?').join(', ');
+    const oneShotStmt = this.database.prepare(`
+      DELETE FROM events
+      WHERE explicit_event_key = 0 AND status = 'failed'
+        AND accepted_at IS NULL AND opened_at IS NULL AND created_at < ?
+        AND id NOT IN (${placeholders})
+    `);
+    return Number(oneShotStmt.run(oneShotCutoffIso, ...excluded).changes);
   }
 
   private statement(sql: string): PreparedStatement {

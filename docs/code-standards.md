@@ -45,6 +45,14 @@
 - Sweep expired events using configured `retentionDays` (`1..365`, default `30`), removing `accepted` / `opened` rows past `accepted_at` cutoff, `opened` one-shot rows with null `accepted_at` past `opened_at` cutoff (without fabricating `accepted_at`), and unaccepted one-shot `'failed'` rows older than 5 minutes unless listed in `inFlightEventIds`, while preserving explicit-key `'failed'` rows.
 - Delete expired and orphaned attachment files strictly within `stateDir/attachments` without following symlinks or touching files outside `stateDir`.
 
+## Delivery quotas, idempotency, and status queries
+
+- Enforce dual-bucket delivery rate limits atomically (`10` global capacity / `+1` per `6s`; `3` per-caller capacity / `+1` per `12s`): deny with `429 rate_limited` and `Retry-After` without consuming from the other bucket when either is empty, and expose only the smaller remaining balance under `scope: 'plugin'` in `RateLimitSnapshot`.
+- Enforce failed-event backlog admission caps atomically in `EventStore.admitEvent` before admitting new events: `200` per caller / `1,000` global for explicit-key `'failed'` rows, and `50` per caller / `200` global for one-shot `'failed'` rows (reclaiming expired 5-minute one-shot rows first while excluding in-flight IDs). Reject full NEW submissions with `503 storage_capacity_reached` while still allowing explicit retries of already-stored `'failed'` events.
+- Deduplicate explicit-key submissions by `(ownerId, eventKey)`, share a single in-flight delivery promise for concurrent same-key requests so host delivery runs at most once, replay `accepted`/`opened` rows with `200` without consuming quota or re-delivering, and retry `'failed'` rows against the stored original snapshot re-authorized under the caller's current policy.
+- Count `silent: true` submissions against delivery quota and mark them `'accepted'` directly without calling host push delivery; immediately delete one-shot rows rejected with `429 rate_limited` so they do not occupy backlog capacity.
+- Restrict `GET /v1/notifications/<uuid>` to an allowlisted DTO (`{ id, status, acceptedAt, openedAt, rateLimit }`, never exposing `title`, `body`, `attachments`, or `inboxUnread`), verify active caller ownership via `canAccessCallerData`, and return identical `404 { error: 'not_found' }` for unknown, cross-caller, or revoked records.
+
 ## HTTP ingress and resource protection
 
 - Validate private IPv4/IPv6 listen literals via `parsePrivateListenHost` and port ranges before calling `listen()`, rejecting public IPs, wildcards (`0.0.0.0`, `::`), hostnames, link-local, and multicast addresses.
