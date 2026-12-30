@@ -394,9 +394,45 @@ export class SubmissionService {
           authorized.sensitive && !storedEvent.sensitive
             ? { ...storedEvent, sensitive: true }
             : storedEvent;
+        let deliveryResult;
         try {
-          await this.#deliver(eventForDelivery);
+          deliveryResult = await this.#deliver(eventForDelivery);
         } catch {
+          return {
+            status: 503,
+            body: {
+              error: 'delivery_failed',
+              code: 'delivery_failed',
+              rateLimit: quota.rateLimit,
+            },
+          };
+        }
+
+        if (deliveryResult?.outcome === 'rate_limited') {
+          if (!storedEvent.explicitEventKey) {
+            this.#eventStore.deleteFailedOneShot(storedEvent.id);
+          }
+          const retryAfterSeconds =
+            typeof deliveryResult.retryAfterSeconds === 'number' &&
+            Number.isFinite(deliveryResult.retryAfterSeconds) &&
+            deliveryResult.retryAfterSeconds > 0
+              ? Math.ceil(deliveryResult.retryAfterSeconds)
+              : undefined;
+          return {
+            status: 429,
+            ...(retryAfterSeconds !== undefined
+              ? { headers: { 'Retry-After': String(retryAfterSeconds) } }
+              : {}),
+            body: {
+              error: 'rate_limited',
+              code: 'rate_limited',
+              ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+              rateLimit: quota.rateLimit,
+            },
+          };
+        }
+
+        if (deliveryResult?.outcome === 'failed') {
           return {
             status: 503,
             body: {

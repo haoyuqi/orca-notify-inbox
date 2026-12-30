@@ -239,6 +239,16 @@ export {
   RateLimiter,
 } from './delivery/rate-limiter.ts';
 export {
+  DEFAULT_HOST_CALL_TIMEOUT_MS,
+  GENERIC_SENSITIVE_PUSH_BODY,
+  GENERIC_SENSITIVE_PUSH_TITLE,
+  MAX_PUSH_BODY_PREVIEW_CHARS,
+  buildNativeNotificationPayload,
+  createOrcaDeliveryAdapter,
+  type NativeNotificationPayload,
+  type OrcaDeliveryOptions,
+} from './delivery/orca-delivery.ts';
+export {
   DEFAULT_MAX_EXPLICIT_FAILED_GLOBAL,
   DEFAULT_MAX_EXPLICIT_FAILED_PER_CALLER,
   DEFAULT_MAX_ONE_SHOT_FAILED_GLOBAL,
@@ -247,6 +257,9 @@ export {
 } from './delivery/submission-service.ts';
 export type {
   DeliveryAdapter,
+  DeliveryOutcome,
+  DeliveryResult,
+  MobileReceiptStatus,
   NotificationStatusDto,
   RateLimitConsumeResult,
   RateLimitSnapshot,
