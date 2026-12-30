@@ -25,6 +25,14 @@
 | `src/http/submit-server.ts` | `SubmitHttpServer` serving HTTP/1.1 strictly on validated private IPv4/IPv6 literals with exact routing, framing checks, security headers, strict JSON body parsing, injectable submit/status handlers, and bounded graceful shutdown. |
 | `src/http/types.ts` | Typed ingress limiter snapshots/options, HTTP request metadata, handler callbacks, and submit server options. |
 
+## Event validation and policy enforcement
+
+| Path | Responsibility |
+| --- | --- |
+| `src/events/event-input.ts` | Strict standard wire event validator (`validateStandardWireEvent`) rejecting unknown/forged identity fields (`400` `EventValidationError`) and `applyCallerDefaults` merging caller defaults, generating one-shot UUIDs, tracking `customPrompt`, and monotonically upgrading `sensitive`. |
+| `src/events/authorization.ts` | Caller and host policy enforcement (`authorizeEvent`) returning `AuthorizedEvent` or throwing `403` `EventPolicyError` for disallowed sources, severity, silent criticals, attachment MIME types, and conversation/prompt/project/model/modeId overrides. |
+| `src/events/types.ts` | Typed wire/canonical/authorized event interfaces and sanitized `EventValidationError` (`400`) / `EventPolicyError` (`403`) classes. |
+
 ## Persistence and retention
 
 | Path | Responsibility |
@@ -32,7 +40,7 @@
 | `src/store/event-store.ts` | Host-isolated `node:sqlite` (`DatabaseSync`) event store (`stateDir/events.sqlite`, `0600` file mode, WAL, foreign keys), pre-delivery `'failed'` persistence with `(owner_id, idempotency_key)` idempotency, separate delivery lifecycle vs inbox read state, keyset inbox listing, and transactional `PRAGMA user_version` (`0 -> 1 -> 2`) migrations. |
 | `src/store/retention.ts` | `sweepExpiredEvents` and `RetentionManager` enforcing 1–365 day retention (30-day default), 5-minute unaccepted one-shot cleanup with in-flight exclusions, explicit-key `'failed'` preservation, and symlink-safe attachment cleanup inside `stateDir/attachments`. |
 | `src/store/types.ts` | Shared TypeScript interfaces for stored events, attachments, inbox queries/cursors, migration hooks, retention results, and `EventStoreError`. |
-| `src/index.ts` | Public metadata, worker lifecycle/diagnostic, config loader, auth, HTTP ingress, and event store/retention exports compiled to `dist/`. |
+| `src/index.ts` | Public metadata, worker lifecycle/diagnostic, config loader, auth, HTTP ingress, event validation/authorization, and event store/retention exports compiled to `dist/`. |
 
 ## Build and quality pipeline
 

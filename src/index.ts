@@ -176,3 +176,29 @@ export type {
   SubmitServerAddress,
   SubmitServerOptions,
 } from './http/types.ts';
+
+export { SEVERITY_RANK, authorizeEvent } from './events/authorization.ts';
+export {
+  MAX_ATTACHMENTS,
+  MAX_ATTACHMENT_BASE64_LENGTH,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENT_FILENAME_LENGTH,
+  MAX_BODY_LENGTH,
+  MAX_EVENT_KEY_LENGTH,
+  MAX_SOURCE_LENGTH,
+  MAX_TITLE_LENGTH,
+  applyCallerDefaults,
+  validateStandardWireEvent,
+} from './events/event-input.ts';
+export {
+  EventPolicyError,
+  EventValidationError,
+  type AuthorizeEventResult,
+  type AuthorizedEvent,
+  type CanonicalEvent,
+  type EventPolicyErrorCode,
+  type EventValidationErrorCode,
+  type StandardWireEvent,
+  type WireAttachment,
+  type WireConversationOverride,
+} from './events/types.ts';
