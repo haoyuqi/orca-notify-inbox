@@ -109,3 +109,35 @@ export {
   type NotifyConfig,
   type Severity,
 } from './config/types.ts';
+
+export { EventStore } from './store/event-store.ts';
+export {
+  DEFAULT_RETENTION_INTERVAL_MS,
+  ONE_SHOT_FAILED_RETENTION_MS,
+  RetentionManager,
+  assertValidRetentionDays,
+  sweepExpiredEvents,
+  type RetentionManagerOptions,
+} from './store/retention.ts';
+export {
+  EVENT_STATUS_VALUES,
+  EventStoreError,
+  STORE_SCHEMA_VERSION,
+  type AttachmentMetadata,
+  type ConversationTarget,
+  type CreateEventInput,
+  type CreateEventResult,
+  type EventStatus,
+  type EventStoreErrorCode,
+  type EventStoreOptions,
+  type InboxCounts,
+  type InboxCursor,
+  type InboxFilters,
+  type InboxListItem,
+  type InboxListQuery,
+  type InboxListResult,
+  type MigrationHookInfo,
+  type StoredEvent,
+  type SweepExpiredEventsOptions,
+  type SweepResult,
+} from './store/types.ts';

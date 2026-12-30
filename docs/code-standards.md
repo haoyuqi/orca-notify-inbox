@@ -22,3 +22,11 @@
 - Use `pn_<keyId>.<secret>` (`^pn_([A-Za-z0-9_-]{4,32})\.([A-Za-z0-9_-]{32,128})$`) for structured tokens indexed by `keyId`; index unstructured tokens only when `legacy: true` is explicitly set on the key, and compare SHA-256 digests with `crypto.timingSafeEqual` (including a dummy digest compare when no key matches).
 - Support parallel key rotation with up to 5 keys per caller and immediate revocation via `revokedAt`.
 - Bind caller record ownership (`ownerId`) to `(callerId, keyId, tokenHash)` and verify active caller/key status via `canAccessCallerData` so deleting a caller or revoking/replacing keys prevents reuse of a deleted caller's identity against historical records.
+
+## Event store, migrations, and retention
+
+- Persist events to `stateDir/events.sqlite` via Node's built-in `node:sqlite` (`DatabaseSync`) with zero native npm dependencies, enforcing owner-only `0700` `stateDir`, `0600` DB permissions, symlink rejection, `PRAGMA journal_mode = WAL`, and `PRAGMA foreign_keys = ON`.
+- Persist every submitted event as `'failed'` BEFORE host delivery, keyed uniquely on `(owner_id, idempotency_key)`, and keep delivery lifecycle (`status`, `accepted_at`, `opened_at`) strictly separate from inbox read state (`inbox_unread`, `inbox_version`, `inbox_at`). Toggling `inbox_unread` must never alter `status`, `accepted_at`, `opened_at`, or retention timestamps.
+- Run schema migrations (`PRAGMA user_version` `0 -> 1 -> 2`) inside `BEGIN IMMEDIATE` transactions with atomic `ROLLBACK` on failure, converting legacy `'queued'` rows to `'failed'` while preserving timestamps, attachments, and conversation associations.
+- Sweep expired events using configured `retentionDays` (`1..365`, default `30`), removing `accepted` / `opened` rows past `accepted_at` cutoff, `opened` one-shot rows with null `accepted_at` past `opened_at` cutoff (without fabricating `accepted_at`), and unaccepted one-shot `'failed'` rows older than 5 minutes unless listed in `inFlightEventIds`, while preserving explicit-key `'failed'` rows.
+- Delete expired and orphaned attachment files strictly within `stateDir/attachments` without following symlinks or touching files outside `stateDir`.

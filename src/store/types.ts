@@ -1,0 +1,170 @@
+import type { ClickBehavior, Severity } from '../config/types.ts';
+
+export const STORE_SCHEMA_VERSION = 2 as const;
+
+export const EVENT_STATUS_VALUES = ['failed', 'accepted', 'opened'] as const;
+export type EventStatus = (typeof EVENT_STATUS_VALUES)[number];
+
+export interface AttachmentMetadata {
+  readonly id: string;
+  readonly filename: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly sha256: string;
+  readonly storedPath: string;
+}
+
+export interface ConversationTarget {
+  readonly cwd?: string;
+  readonly project?: string;
+  readonly provider?: string;
+  readonly modeId?: string;
+  readonly thinkingOptionId?: string;
+}
+
+export interface CreateEventInput {
+  readonly ownerId: string;
+  readonly idempotencyKey: string;
+  readonly explicitEventKey?: boolean;
+  readonly source: string;
+  readonly severity: Severity;
+  readonly title: string;
+  readonly body: string;
+  readonly sensitive?: boolean;
+  readonly silent?: boolean;
+  readonly tags?: readonly string[];
+  readonly clickBehavior?: ClickBehavior;
+  readonly attachments?: readonly AttachmentMetadata[];
+  readonly conversationId?: string | null;
+  readonly conversationTarget?: ConversationTarget | null;
+  readonly conversationPrompt?: string | null;
+  readonly customPrompt?: boolean;
+  readonly createdAt?: string | Date;
+}
+
+export interface StoredEvent {
+  readonly id: string;
+  readonly ownerId: string;
+  readonly idempotencyKey: string;
+  readonly explicitEventKey: boolean;
+  readonly source: string;
+  readonly severity: Severity;
+  readonly title: string;
+  readonly body: string;
+  readonly sensitive: boolean;
+  readonly silent: boolean;
+  readonly tags: readonly string[];
+  readonly clickBehavior: ClickBehavior;
+  readonly attachments: readonly AttachmentMetadata[];
+  readonly conversationId: string | null;
+  readonly conversationTarget: ConversationTarget | null;
+  readonly conversationPrompt: string | null;
+  readonly customPrompt: boolean;
+  readonly createdAt: string;
+  readonly status: EventStatus;
+  readonly acceptedAt: string | null;
+  readonly openedAt: string | null;
+  readonly inboxUnread: boolean;
+  readonly inboxVersion: number;
+  readonly inboxAt: string | null;
+}
+
+export interface CreateEventResult {
+  readonly created: boolean;
+  readonly event: StoredEvent;
+}
+
+export interface InboxCursor {
+  readonly inboxAt: string;
+  readonly id: string;
+}
+
+export interface InboxFilters {
+  readonly filter?: 'all' | 'unread';
+  readonly severity?: Severity;
+  readonly source?: string;
+  readonly ownerId?: string;
+  readonly query?: string;
+}
+
+export interface InboxListQuery extends InboxFilters {
+  readonly limit?: number;
+  readonly cursor?: InboxCursor;
+  readonly includeSources?: boolean;
+}
+
+export interface InboxListItem {
+  readonly id: string;
+  readonly ownerId: string;
+  readonly source: string;
+  readonly title: string;
+  readonly bodyPreview: string;
+  readonly severity: Severity;
+  readonly createdAt: string;
+  readonly acceptedAt: string | null;
+  readonly openedAt: string | null;
+  readonly inboxAt: string;
+  readonly status: 'accepted' | 'opened';
+  readonly inboxUnread: boolean;
+  readonly inboxVersion: number;
+  readonly sensitive: boolean;
+  readonly silent: boolean;
+  readonly tags: readonly string[];
+  readonly clickBehavior: ClickBehavior;
+  readonly conversationId: string | null;
+  readonly attachmentCount: number;
+}
+
+export interface InboxListResult {
+  readonly items: readonly InboxListItem[];
+  readonly nextCursor: InboxCursor | null;
+  readonly sources?: readonly string[];
+}
+
+export interface InboxCounts {
+  readonly unreadCount: number;
+  readonly hasCriticalUnread: boolean;
+}
+
+export interface MigrationHookInfo {
+  readonly fromVersion: number;
+  readonly toVersion: number;
+}
+
+export interface EventStoreOptions {
+  readonly onBeforeMigrationCommit?: (info: MigrationHookInfo) => void;
+}
+
+export type EventStoreErrorCode =
+  | 'STORE_SYMLINK_REJECTED'
+  | 'STORE_INSECURE_PERMISSIONS'
+  | 'STORE_INVALID_PATH'
+  | 'STORE_INVALID_VALUE'
+  | 'STORE_UNSUPPORTED_SCHEMA'
+  | 'STORE_CONVERSATION_CONFLICT'
+  | 'STORE_CLOSED';
+
+export class EventStoreError extends Error {
+  readonly code: EventStoreErrorCode;
+
+  constructor(code: EventStoreErrorCode, message: string) {
+    super(message);
+    this.name = 'EventStoreError';
+    this.code = code;
+  }
+}
+
+export interface SweepExpiredEventsOptions {
+  readonly retentionDays?: number;
+  readonly now?: Date | number | string;
+  readonly inFlightEventIds?: ReadonlySet<string>;
+}
+
+export interface SweepResult {
+  readonly deletedVisibleCount: number;
+  readonly deletedOneShotFailedCount: number;
+  readonly deletedAttachmentFiles: number;
+  readonly skippedSymlinks: number;
+  readonly cutoffIso: string;
+  readonly oneShotCutoffIso: string;
+}
