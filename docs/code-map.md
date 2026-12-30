@@ -30,6 +30,7 @@
 | Path | Responsibility |
 | --- | --- |
 | `src/events/event-input.ts` | Strict standard wire event validator (`validateStandardWireEvent`) rejecting unknown/forged identity fields (`400` `EventValidationError`) and `applyCallerDefaults` merging caller defaults, generating one-shot UUIDs, tracking `customPrompt`, and monotonically upgrading `sensitive`. |
+| `src/events/event-mapper.ts` | Declarative webhook mapping compiler (`compileCallerMapping`), runtime evaluator (`executeCompiledMapping`), UTF-16-safe truncation (`truncateUtf16Safe`), and authorized pipeline helper (`mapAndAuthorizeWebhookEvent`) throwing `MappingCompileError` or `400` `MappingInputError` (`invalid_mapping_input`). |
 | `src/events/authorization.ts` | Caller and host policy enforcement (`authorizeEvent`) returning `AuthorizedEvent` or throwing `403` `EventPolicyError` for disallowed sources, severity, silent criticals, attachment MIME types, and conversation/prompt/project/model/modeId overrides. |
 | `src/events/types.ts` | Typed wire/canonical/authorized event interfaces and sanitized `EventValidationError` (`400`) / `EventPolicyError` (`403`) classes. |
 
