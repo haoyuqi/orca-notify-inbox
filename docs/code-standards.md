@@ -83,6 +83,8 @@
 - Paginate inbox listings with immutable `(inbox_at, id)` keyset cursors so concurrent inserts or deletes never duplicate or skip surviving rows.
 - Keep `markRead` / `markUnread` / `markAllRead` isolated from delivery `status`, `acceptedAt`, `openedAt`, and retention timestamps; handle duplicate target-state updates idempotently and return `{ updated: false, conflict: true, event }` on optimistic `expectedVersion` mismatches.
 - Track a unique per-boot `hostEpoch`, monotonic `changeSeq`, and per-event `inboxVersion` in `InboxRealtimeHub`; isolate subscriber callback errors, release all subscriptions on panel close/unsubscribe/revocation/worker `dispose()`, trigger snapshot resync on `hostEpoch` mismatch, expired sequence windows, or `knownVersions` drift, and converge client state deterministically with `shouldApplyEventVersion` / `reconcileInboxUpdate` / `reconcileInboxSync` (never letting stale versions overwrite newer state or resurrect deleted items).
+- Drive status bar unread/critical badges solely through `formatInboxStatusBar` and sanitized `InboxRealtimeHub.observeStats` summaries (numeric counts, severity, unread flag, and version only — never titles, bodies, sources, IDs, or attachments).
+- Default inbox list views (`InboxListController` and `panel/index.html`) to `filter: 'unread'`, keep opening/loading/refreshing non-mutating (never marking events read), treat search queries strictly as case-insensitive literal substrings (excluding `body` / `bodyPreview` for `sensitive: true` rows while preserving `title`), expose explicit empty/error/retry/load-more states, and render all panel text via `textContent` without `innerHTML`.
 
 ## HTTP ingress and resource protection
 

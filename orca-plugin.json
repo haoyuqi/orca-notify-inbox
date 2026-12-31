@@ -26,6 +26,12 @@
         "tooltip": "Orca Notify Inbox host listener status"
       }
     ],
+    "commands": [
+      {
+        "id": "inbox.open",
+        "title": "Notify Inbox: Open Inbox"
+      }
+    ],
     "panels": [
       {
         "id": "inbox",

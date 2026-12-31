@@ -1,12 +1,18 @@
 import type { InboxService } from '../inbox/inbox-service.ts';
 import type { InboxRealtimeHub } from '../inbox/realtime-hub.ts';
-import type {
-  InboxAccessContext,
-  InboxDelta,
-  InboxMarkAllReadFilter,
-  InboxQuery,
-  InboxSubscriptionHandle,
-  InboxSyncRequest,
+import {
+  INBOX_OPEN_COMMAND_ID,
+  StatusBadgeTracker,
+  formatInboxStatusBar,
+} from '../inbox/status-badge.ts';
+import {
+  INBOX_PANEL_ID,
+  type InboxAccessContext,
+  type InboxDelta,
+  type InboxMarkAllReadFilter,
+  type InboxQuery,
+  type InboxSubscriptionHandle,
+  type InboxSyncRequest,
 } from '../inbox/types.ts';
 import { diagnoseRuntime } from './diagnostics.ts';
 import type {
@@ -53,6 +59,7 @@ export class WorkerLifecycleManager {
   private readonly timers = new Set<ReturnType<typeof setInterval>>();
   private readonly subscriptions = new Set<Disposable>();
   private readonly realtimeSubscriptions = new Map<string, InboxSubscriptionHandle>();
+  private readonly statusBadgeTracker = new StatusBadgeTracker();
   private phase: LifecyclePhase = 'idle';
   private startedAt: string | null = null;
   private diagnostic: RuntimeDiagnostic;
@@ -80,8 +87,31 @@ export class WorkerLifecycleManager {
     if (this.diagnostic.level === 'unsupported') {
       this.phase = 'unsupported';
       this.log(`Runtime unsupported (${this.diagnostic.code}): ${this.diagnostic.message}`);
-      await this.updateStatusBar('Notify: unsupported', 'danger', this.diagnostic.message);
+      const presentation = formatInboxStatusBar({
+        phase: this.phase,
+        listenerCount: this.listeners.size,
+        diagnosticMessage: this.diagnostic.message,
+      });
+      await this.updateStatusBar(presentation.text, presentation.tone, presentation.tooltip);
       return this.getStatus();
+    }
+
+    if (this.options.realtimeHub) {
+      const initialStats = this.options.realtimeHub.getCurrentStats();
+      if (initialStats) {
+        this.statusBadgeTracker.setStats(initialStats);
+      }
+      this.addSubscription(
+        this.options.realtimeHub.observeStats((summary) => {
+          if (this.disposed) {
+            return;
+          }
+          this.statusBadgeTracker.applySummary(summary);
+          if (this.phase === 'running' || this.phase === 'degraded') {
+            void this.refreshStatusBar();
+          }
+        }),
+      );
     }
 
     if (this.options.createListener) {
@@ -179,12 +209,34 @@ export class WorkerLifecycleManager {
     }
     this.listeners.clear();
 
-    await this.updateStatusBar('Notify: stopped', 'neutral', 'Orca Notify Inbox worker stopped');
+    const presentation = formatInboxStatusBar({
+      phase: 'disposed',
+      listenerCount: 0,
+    });
+    await this.updateStatusBar(presentation.text, presentation.tone, presentation.tooltip);
     if (subErrors.length > 0) {
       this.log(`Worker #${this.instanceId} disposed with ${subErrors.length} cleanup warning(s).`);
     } else {
       this.log(`Worker #${this.instanceId} disposed cleanly.`);
     }
+  }
+
+  /**
+   * Opens the inbox panel without marking any notification as read.
+   */
+  async openInbox(): Promise<{ readonly ok: true; readonly panelId: string; readonly opened: boolean }> {
+    if (this.disposed) {
+      throw new Error('WorkerLifecycleManager is disposed');
+    }
+    if (this.orca.host && this.orca.host.has('panel.open')) {
+      try {
+        await this.orca.host.call('panel.open', { id: INBOX_PANEL_ID });
+        return { ok: true, panelId: INBOX_PANEL_ID, opened: true };
+      } catch {
+        return { ok: true, panelId: INBOX_PANEL_ID, opened: false };
+      }
+    }
+    return { ok: true, panelId: INBOX_PANEL_ID, opened: false };
   }
 
   private registerPanelHandlers(): void {
@@ -200,6 +252,9 @@ export class WorkerLifecycleManager {
         phase: this.phase,
         instanceId: this.instanceId,
       })),
+    );
+    this.addSubscription(
+      this.orca.panels.handle(INBOX_OPEN_COMMAND_ID, () => this.openInbox()),
     );
 
     const inboxService = this.options.inboxService;
@@ -313,17 +368,13 @@ export class WorkerLifecycleManager {
     if (this.disposed) {
       return;
     }
-    if (this.phase === 'degraded') {
-      await this.updateStatusBar('Notify: degraded', 'warning', this.diagnostic.message);
-      return;
-    }
-    const count = this.listeners.size;
-    const text = count > 0 ? 'Notify: listening' : 'Notify: ready';
-    const tooltip =
-      count > 0
-        ? `Orca Notify Inbox active (${count} host listener)`
-        : 'Orca Notify Inbox resident worker ready (no HTTP listener configured yet)';
-    await this.updateStatusBar(text, 'success', tooltip);
+    const presentation = formatInboxStatusBar({
+      phase: this.phase,
+      listenerCount: this.listeners.size,
+      diagnosticMessage: this.diagnostic.message,
+      stats: this.statusBadgeTracker.getStats(),
+    });
+    await this.updateStatusBar(presentation.text, presentation.tone, presentation.tooltip);
   }
 
   private async updateStatusBar(text: string, tone: StatusBarTone, tooltip: string): Promise<void> {

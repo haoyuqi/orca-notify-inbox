@@ -344,6 +344,15 @@ export {
   type InboxServiceOptions,
 } from './inbox/inbox-service.ts';
 export {
+  DEFAULT_INBOX_PAGE_SIZE,
+  InboxListController,
+  matchesLiteralSearch,
+  type InboxListControllerOptions,
+  type InboxListDataClient,
+  type InboxListFilter,
+  type InboxListState,
+} from './inbox/list-controller.ts';
+export {
   DEFAULT_REALTIME_HISTORY_SIZE,
   InboxRealtimeHub,
   createEmptyInboxClientState,
@@ -351,7 +360,16 @@ export {
   reconcileInboxUpdate,
   shouldApplyEventVersion,
   type InboxRealtimeHubOptions,
+  type InboxStatusEventSummary,
+  type InboxStatusObserver,
 } from './inbox/realtime-hub.ts';
+export {
+  INBOX_OPEN_COMMAND_ID,
+  StatusBadgeTracker,
+  formatInboxStatusBar,
+  type FormatInboxStatusBarInput,
+  type StatusBarPresentation,
+} from './inbox/status-badge.ts';
 export {
   INBOX_ACCESS_ACTIONS,
   INBOX_PANEL_ID,

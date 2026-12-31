@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Severity } from '../config/types.ts';
 import type { InboxStats } from '../store/types.ts';
 import type { InboxAccessGuard } from './access-guard.ts';
 import type {
@@ -32,6 +33,24 @@ export interface InboxRealtimeHubOptions {
   readonly getEventVersion?: (eventId: string) => number | undefined;
   readonly clock?: () => number;
 }
+
+/**
+ * Sanitized host-local status projection summary emitted to internal status-bar
+ * observers. Intentionally excludes event titles, bodies, sources, tags, and
+ * attachment metadata so status rendering can never leak private event data.
+ */
+export interface InboxStatusEventSummary {
+  readonly type: InboxDelta['type'];
+  readonly hostEpoch: string;
+  readonly seq: number;
+  readonly eventId?: string;
+  readonly inboxVersion?: number;
+  readonly severity?: Severity;
+  readonly inboxUnread?: boolean;
+  readonly stats?: InboxStats;
+}
+
+export type InboxStatusObserver = (summary: InboxStatusEventSummary) => void;
 
 interface SubscriptionEntry {
   readonly subscriptionId: string;
@@ -279,6 +298,7 @@ export class InboxRealtimeHub {
   private readonly maxHistorySize: number;
   private readonly clock: () => number;
   private readonly subscriptions = new Map<string, SubscriptionEntry>();
+  private readonly statsObservers = new Set<InboxStatusObserver>();
   private readonly history: InboxDelta[] = [];
   private getStatsCallback: (() => InboxStats) | undefined;
   private getSnapshotCallback: (() => readonly InboxListItemDto[]) | undefined;
@@ -323,6 +343,43 @@ export class InboxRealtimeHub {
 
   getActiveSubscriptionCount(): number {
     return this.subscriptions.size;
+  }
+
+  getActiveStatsObserverCount(): number {
+    return this.statsObservers.size;
+  }
+
+  getCurrentStats(): InboxStats | null {
+    if (!this.getStatsCallback) {
+      return null;
+    }
+    try {
+      return this.getStatsCallback();
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Registers a host-internal observer for status bar badge updates. Receives
+   * only sanitized counts/metadata (never titles, bodies, sources, or attachments).
+   */
+  observeStats(observer: InboxStatusObserver): { dispose(): void } {
+    if (this.disposed) {
+      return { dispose() {} };
+    }
+    if (typeof observer !== 'function') {
+      throw new TypeError('observer must be a function');
+    }
+    this.statsObservers.add(observer);
+    let removed = false;
+    return {
+      dispose: () => {
+        if (removed) return;
+        removed = true;
+        this.statsObservers.delete(observer);
+      },
+    };
   }
 
   isDisposed(): boolean {
@@ -514,6 +571,7 @@ export class InboxRealtimeHub {
     }
     this.disposed = true;
     this.subscriptions.clear();
+    this.statsObservers.clear();
     this.history.length = 0;
   }
 
@@ -553,6 +611,62 @@ export class InboxRealtimeHub {
       }
     }
 
+    if (this.statsObservers.size > 0) {
+      const summary = this.buildStatusSummary(delta);
+      for (const observer of Array.from(this.statsObservers)) {
+        try {
+          observer(summary);
+        } catch {
+          // Status observer errors are isolated.
+        }
+      }
+    }
+
     return delta;
+  }
+
+  private buildStatusSummary(delta: InboxDelta): InboxStatusEventSummary {
+    const authoritativeStats =
+      delta.type === 'stats_changed'
+        ? delta.stats
+        : delta.type === 'resync_required' && delta.stats !== undefined
+          ? delta.stats
+          : this.getCurrentStats() ?? undefined;
+
+    const base = {
+      type: delta.type,
+      hostEpoch: delta.hostEpoch,
+      seq: delta.seq,
+      ...(authoritativeStats !== undefined ? { stats: authoritativeStats } : {}),
+    };
+
+    switch (delta.type) {
+      case 'event_created':
+      case 'event_updated':
+        return Object.freeze({
+          ...base,
+          eventId: delta.eventId,
+          inboxVersion: delta.inboxVersion,
+          severity: delta.item.severity,
+          inboxUnread: delta.item.inboxUnread,
+        });
+      case 'read_state_changed':
+        return Object.freeze({
+          ...base,
+          eventId: delta.eventId,
+          inboxVersion: delta.inboxVersion,
+          inboxUnread: delta.inboxUnread,
+          ...(delta.item !== undefined ? { severity: delta.item.severity } : {}),
+        });
+      case 'event_deleted':
+        return Object.freeze({
+          ...base,
+          eventId: delta.eventId,
+          inboxVersion: delta.inboxVersion,
+        });
+      case 'stats_changed':
+      case 'resync_required':
+        return Object.freeze(base);
+    }
   }
 }
