@@ -210,6 +210,20 @@ function validateEventId(eventId: unknown): string {
   return eventId;
 }
 
+function validateAsOfInboxAt(value: unknown): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new InboxServiceError('invalid_argument', 'asOfInboxAt must be a valid ISO timestamp');
+  }
+  const parsed = new Date(value);
+  if (!Number.isFinite(parsed.getTime())) {
+    throw new InboxServiceError('invalid_argument', 'asOfInboxAt must be a valid ISO timestamp');
+  }
+  return parsed.toISOString();
+}
+
 /**
  * Authorized host-local inbox service providing keyset-paginated listing,
  * statistics, non-mutating detail reads, optimistic read-state updates, and
@@ -308,11 +322,13 @@ export class InboxService {
   ): InboxMarkAllReadResult {
     this.accessGuard.assertAuthorized(context, 'inbox.mark_all_read');
     const severity = validateSeverity(filter.severity);
+    const asOfInboxAt = validateAsOfInboxAt(filter.asOfInboxAt);
 
     const updatedEvents = this.eventStore.markAllInboxRead({
       ...(filter.source !== undefined && filter.source.length > 0 ? { source: filter.source } : {}),
       ...(severity !== undefined ? { severity } : {}),
       ...(filter.search !== undefined && filter.search.length > 0 ? { query: filter.search } : {}),
+      ...(asOfInboxAt !== undefined ? { asOfInboxAt } : {}),
     });
     const stats = this.eventStore.getInboxStats();
     let changeSeq: number | null = null;

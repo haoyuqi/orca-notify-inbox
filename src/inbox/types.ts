@@ -145,6 +145,7 @@ export interface InboxMarkAllReadFilter {
   readonly source?: string;
   readonly severity?: Severity;
   readonly search?: string;
+  readonly asOfInboxAt?: string;
 }
 
 export interface InboxMutationResult {
