@@ -120,12 +120,15 @@ export {
   type RetentionManagerOptions,
 } from './store/retention.ts';
 export {
+  CONVERSATION_STATUS_VALUES,
   EVENT_STATUS_VALUES,
   EventStoreError,
   STORE_SCHEMA_VERSION,
   type AdmitEventOptions,
   type AdmitEventResult,
   type AttachmentMetadata,
+  type ConversationSessionState,
+  type ConversationStatus,
   type ConversationTarget,
   type CreateEventInput,
   type CreateEventResult,
@@ -145,6 +148,7 @@ export {
   type StoredEvent,
   type SweepExpiredEventsOptions,
   type SweepResult,
+  type UpdateConversationSessionInput,
 } from './store/types.ts';
 
 export {
@@ -331,6 +335,35 @@ export type {
   SubmissionServiceOptions,
 } from './delivery/types.ts';
 
+export {
+  AgentLauncher,
+  AgentLauncherError,
+  DEFAULT_AGENT_LAUNCH_TIMEOUT_MS,
+  DEFAULT_AGENT_READ_TIMEOUT_MS,
+  createOrcaAgentHostAdapter,
+  type AgentHandoffResult,
+  type AgentLaunchParams,
+  type AgentLaunchResponse,
+  type AgentLauncherErrorCode,
+  type AgentLauncherOptions,
+  type AgentReadResult,
+  type AgentResumeParams,
+  type AgentResumeResponse,
+  type ConfirmAndLaunchInput,
+  type HandoffExistingConversation,
+  type HandoffPreview,
+  type HandoffPreviewAttachment,
+  type HandoffPreviewTarget,
+  type HandoffRecoveryAction,
+  type OrcaAgentHostAdapter,
+  type PreviewHandoffOptions,
+} from './conversation/agent-launcher.ts';
+export {
+  HandoffController,
+  type HandoffControllerOptions,
+  type HandoffControllerState,
+  type HandoffDataClient,
+} from './conversation/handoff-controller.ts';
 export {
   buildConversationPrompt,
   normalizeConversationLocale,

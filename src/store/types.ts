@@ -5,6 +5,32 @@ export const STORE_SCHEMA_VERSION = 2 as const;
 export const EVENT_STATUS_VALUES = ['failed', 'accepted', 'opened'] as const;
 export type EventStatus = (typeof EVENT_STATUS_VALUES)[number];
 
+export const CONVERSATION_STATUS_VALUES = [
+  'none',
+  'launching',
+  'active',
+  'resumable',
+  'uncertain',
+  'failed',
+] as const;
+export type ConversationStatus = (typeof CONVERSATION_STATUS_VALUES)[number];
+
+export interface ConversationSessionState {
+  readonly eventId: string;
+  readonly conversationId: string | null;
+  readonly activeTerminalId: string | null;
+  readonly status: ConversationStatus;
+  readonly updatedAt: string;
+}
+
+export interface UpdateConversationSessionInput {
+  readonly conversationId?: string | null;
+  readonly activeTerminalId?: string | null;
+  readonly status: ConversationStatus;
+  readonly updatedAt?: string | Date;
+  readonly allowReplaceConversationId?: boolean;
+}
+
 export interface AttachmentMetadata {
   readonly id: string;
   readonly filename: string;
@@ -61,6 +87,8 @@ export interface StoredEvent {
   readonly clickBehavior: ClickBehavior;
   readonly attachments: readonly AttachmentMetadata[];
   readonly conversationId: string | null;
+  readonly conversationStatus?: ConversationStatus;
+  readonly activeTerminalId?: string | null;
   readonly conversationTarget: ConversationTarget | null;
   readonly conversationPrompt: string | null;
   readonly customPrompt: boolean;
