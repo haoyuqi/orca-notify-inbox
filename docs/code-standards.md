@@ -88,6 +88,15 @@
 - Drive status bar unread/critical badges solely through `formatInboxStatusBar` and sanitized `InboxRealtimeHub.observeStats` summaries (numeric counts, severity, unread flag, and version only — never titles, bodies, sources, IDs, or attachments).
 - Default inbox list views (`InboxListController` and `panel/index.html`) to `filter: 'unread'`, keep opening/loading/refreshing non-mutating (never marking events read), treat search queries strictly as case-insensitive literal substrings (excluding `body` / `bodyPreview` for `sensitive: true` rows while preserving `title`), expose explicit empty/error/retry/load-more states, and render all panel text via `textContent` without `innerHTML`.
 
+## Safe Markdown, internationalization, and accessible UI
+
+- Parse and render notification body Markdown strictly through `src/markdown/safe-markdown.ts` with zero runtime dependencies. Escape all raw HTML (`<script>`, `<img onerror>`, `<svg onload>`, `<iframe>`, `<style>`, `<object>`) as literal text and never pass raw HTML through.
+- Never emit `<img>` tags or auto-fetch remote images from Markdown; render `![alt](url)` exclusively as escaped plain-text placeholders (`[image: alt]`).
+- Validate every link destination via `sanitizeMarkdownUrl`, allowing only explicit `https:`, `http:`, and `mailto:` URLs free of control/format characters, protocol-relative prefixes (`//`), and obfuscated or entity-encoded schemes. Downgrade rejected links to escaped plain text and attach `target="_blank" rel="noopener noreferrer"` to all allowed links.
+- Sanitize fenced code block language tokens strictly against `/^[A-Za-z0-9_+-]{1,32}$/`, bound input length, block count, inline node count, and nesting depth (automatically falling back to escaped line-preserving plain text via `renderPlainTextFallback` on overflow or `mode: 'plain'`), and apply wrapping-safe styles (`overflow-wrap: anywhere`, `word-break: break-word`, `overflow-x: auto` on code blocks) from `SAFE_MARKDOWN_CSS`.
+- Maintain 100% identical non-empty UI translation keys across all 9 supported locales (`en`, `zh-CN`, `ar`, `ru`, `es`, `fr`, `ja`, `ko`, `pt-BR`), enforced both at compile time (`Record<UiLocale, Record<UiMessageKey, string>>`) and in unit tests.
+- Normalize client locales consistently with `normalizeUiLocale` (reusing `normalizeConversationLocale`, deterministically falling back to `'en'`), return `dir: 'rtl'` for `'ar'` and `'ltr'` otherwise via `getLocaleDirection`, perform own-property-only `{param}` interpolation in `createTranslator`, and pair `getLayoutAttributes(locale, theme)` with `UI_THEME_AND_LAYOUT_CSS` for light/dark themes, keyboard `:focus-visible` indicators, RTL logical layout, and narrow-screen responsiveness.
+
 ## HTTP ingress and resource protection
 
 - Validate private IPv4/IPv6 listen literals via `parsePrivateListenHost` and port ranges before calling `listen()`, rejecting public IPs, wildcards (`0.0.0.0`, `::`), hostnames, link-local, and multicast addresses.
