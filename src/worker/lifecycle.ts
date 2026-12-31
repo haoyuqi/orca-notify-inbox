@@ -1,3 +1,13 @@
+import type { InboxService } from '../inbox/inbox-service.ts';
+import type { InboxRealtimeHub } from '../inbox/realtime-hub.ts';
+import type {
+  InboxAccessContext,
+  InboxDelta,
+  InboxMarkAllReadFilter,
+  InboxQuery,
+  InboxSubscriptionHandle,
+  InboxSyncRequest,
+} from '../inbox/types.ts';
 import { diagnoseRuntime } from './diagnostics.ts';
 import type {
   Disposable,
@@ -15,6 +25,24 @@ export const DEFAULT_HEARTBEAT_INTERVAL_MS = 30_000;
 export interface WorkerLifecycleOptions {
   readonly heartbeatIntervalMs?: number;
   readonly createListener?: () => ManagedListener | Promise<ManagedListener | null> | null;
+  readonly inboxService?: InboxService;
+  readonly realtimeHub?: InboxRealtimeHub;
+  readonly onInboxEvent?: (delta: InboxDelta, subscriptionId: string) => void | Promise<void>;
+}
+
+function asPlainRecord(input: unknown): Record<string, unknown> {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+    return {};
+  }
+  const proto = Object.getPrototypeOf(input);
+  if (proto !== Object.prototype && proto !== null) {
+    return {};
+  }
+  return input as Record<string, unknown>;
+}
+
+function extractContext(record: Record<string, unknown>): InboxAccessContext {
+  return record.context as InboxAccessContext;
 }
 
 export class WorkerLifecycleManager {
@@ -24,6 +52,7 @@ export class WorkerLifecycleManager {
   private readonly listeners = new Set<ManagedListener>();
   private readonly timers = new Set<ReturnType<typeof setInterval>>();
   private readonly subscriptions = new Set<Disposable>();
+  private readonly realtimeSubscriptions = new Map<string, InboxSubscriptionHandle>();
   private phase: LifecyclePhase = 'idle';
   private startedAt: string | null = null;
   private diagnostic: RuntimeDiagnostic;
@@ -131,6 +160,15 @@ export class WorkerLifecycleManager {
       }
     }
     this.subscriptions.clear();
+    this.realtimeSubscriptions.clear();
+
+    if (this.options.realtimeHub) {
+      try {
+        this.options.realtimeHub.dispose();
+      } catch (err) {
+        subErrors.push(err);
+      }
+    }
 
     for (const listener of this.listeners) {
       try {
@@ -163,6 +201,112 @@ export class WorkerLifecycleManager {
         instanceId: this.instanceId,
       })),
     );
+
+    const inboxService = this.options.inboxService;
+    if (inboxService) {
+      this.addSubscription(
+        this.orca.panels.handle('inbox.list', (input) => {
+          const record = asPlainRecord(input);
+          const query = (record.query !== undefined ? asPlainRecord(record.query) : record) as InboxQuery;
+          return inboxService.list(extractContext(record), query);
+        }),
+      );
+      this.addSubscription(
+        this.orca.panels.handle('inbox.stats', (input) => {
+          const record = asPlainRecord(input);
+          return inboxService.getStats(extractContext(record));
+        }),
+      );
+      this.addSubscription(
+        this.orca.panels.handle('inbox.detail', (input) => {
+          const record = asPlainRecord(input);
+          return inboxService.getDetail(extractContext(record), record.eventId as string);
+        }),
+      );
+      this.addSubscription(
+        this.orca.panels.handle('inbox.markRead', (input) => {
+          const record = asPlainRecord(input);
+          return inboxService.markRead(
+            extractContext(record),
+            record.eventId as string,
+            record.expectedVersion as number | undefined,
+          );
+        }),
+      );
+      this.addSubscription(
+        this.orca.panels.handle('inbox.markUnread', (input) => {
+          const record = asPlainRecord(input);
+          return inboxService.markUnread(
+            extractContext(record),
+            record.eventId as string,
+            record.expectedVersion as number | undefined,
+          );
+        }),
+      );
+      this.addSubscription(
+        this.orca.panels.handle('inbox.markAllRead', (input) => {
+          const record = asPlainRecord(input);
+          const filter =
+            record.filter !== undefined ? (asPlainRecord(record.filter) as InboxMarkAllReadFilter) : {};
+          return inboxService.markAllRead(extractContext(record), filter);
+        }),
+      );
+    }
+
+    const realtimeHub = this.options.realtimeHub;
+    if (realtimeHub) {
+      this.addSubscription(
+        this.orca.panels.handle('inbox.subscribe', (input) => {
+          if (this.disposed) {
+            throw new Error('WorkerLifecycleManager is disposed');
+          }
+          const record = asPlainRecord(input);
+          let subscriptionId = '';
+          const handle = realtimeHub.subscribe(extractContext(record), (delta) => {
+            if (this.options.onInboxEvent) {
+              return this.options.onInboxEvent(delta, subscriptionId);
+            }
+          });
+          subscriptionId = handle.subscriptionId;
+          this.realtimeSubscriptions.set(subscriptionId, handle);
+          this.addSubscription(handle);
+          return {
+            subscriptionId: handle.subscriptionId,
+            hostEpoch: handle.hostEpoch,
+            currentSeq: handle.currentSeq,
+          };
+        }),
+      );
+      this.addSubscription(
+        this.orca.panels.handle('inbox.unsubscribe', (input) => {
+          const record = asPlainRecord(input);
+          const subscriptionId = typeof record.subscriptionId === 'string' ? record.subscriptionId : '';
+          const unsubscribed = realtimeHub.unsubscribe(subscriptionId, extractContext(record));
+          const handle = this.realtimeSubscriptions.get(subscriptionId);
+          if (handle) {
+            this.realtimeSubscriptions.delete(subscriptionId);
+            this.subscriptions.delete(handle);
+            handle.dispose();
+          }
+          return { ok: true, unsubscribed };
+        }),
+      );
+      this.addSubscription(
+        this.orca.panels.handle('inbox.sync', (input) => {
+          const record = asPlainRecord(input);
+          const request: InboxSyncRequest = {
+            ...(typeof record.hostEpoch === 'string' ? { hostEpoch: record.hostEpoch } : {}),
+            ...(typeof record.sinceSeq === 'number' ? { sinceSeq: record.sinceSeq } : {}),
+            ...(typeof record.knownVersions === 'object' &&
+            record.knownVersions !== null &&
+            !Array.isArray(record.knownVersions)
+              ? { knownVersions: record.knownVersions as Readonly<Record<string, number>> }
+              : {}),
+          };
+          return realtimeHub.sync(extractContext(record), request);
+        }),
+      );
+    }
   }
 
   private async refreshStatusBar(): Promise<void> {

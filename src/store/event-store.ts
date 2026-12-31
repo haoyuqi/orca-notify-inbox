@@ -22,6 +22,7 @@ import {
   type InboxListItem,
   type InboxListQuery,
   type InboxListResult,
+  type InboxStats,
   type StoredEvent,
 } from './types.ts';
 
@@ -301,6 +302,7 @@ export class EventStore {
   private readonly associateConversationStmt: PreparedStatement;
   private readonly distinctSourcesStmt: PreparedStatement;
   private readonly inboxCountsStmt: PreparedStatement;
+  private readonly inboxStatsStmt: PreparedStatement;
   private readonly attachmentRowsStmt: PreparedStatement;
   private readonly purgeExpiredStmt: PreparedStatement;
   private readonly purgeFailedOneShotStmt: PreparedStatement;
@@ -411,6 +413,17 @@ export class EventStore {
             SELECT 1 FROM events
             WHERE status IN ('accepted', 'opened') AND inbox_unread = 1 AND severity = 'critical'
           ) AS has_critical
+      `);
+      this.inboxStatsStmt = this.database.prepare(`
+        SELECT
+          COUNT(*) AS total_count,
+          COALESCE(SUM(CASE WHEN inbox_unread = 1 THEN 1 ELSE 0 END), 0) AS unread_count,
+          COALESCE(SUM(CASE WHEN inbox_unread = 1 AND severity = 'info' THEN 1 ELSE 0 END), 0) AS unread_info,
+          COALESCE(SUM(CASE WHEN inbox_unread = 1 AND severity = 'warning' THEN 1 ELSE 0 END), 0) AS unread_warning,
+          COALESCE(SUM(CASE WHEN inbox_unread = 1 AND severity = 'error' THEN 1 ELSE 0 END), 0) AS unread_error,
+          COALESCE(SUM(CASE WHEN inbox_unread = 1 AND severity = 'critical' THEN 1 ELSE 0 END), 0) AS unread_critical
+        FROM events
+        WHERE status IN ('accepted', 'opened')
       `);
       this.attachmentRowsStmt = this.database.prepare(
         "SELECT attachments FROM events WHERE attachments != '[]'",
@@ -747,6 +760,57 @@ export class EventStore {
       unreadCount: Number(row?.unread_count ?? 0),
       hasCriticalUnread: Number(row?.has_critical ?? 0) > 0,
     };
+  }
+
+  getInboxStats(): InboxStats {
+    this.assertOpen();
+    const row = this.inboxStatsStmt.get() as
+      | {
+          total_count: number;
+          unread_count: number;
+          unread_info: number;
+          unread_warning: number;
+          unread_error: number;
+          unread_critical: number;
+        }
+      | undefined;
+    const sources = (this.distinctSourcesStmt.all() as Array<{ source: string }>).map(
+      (entry) => entry.source,
+    );
+    const criticalUnread = Number(row?.unread_critical ?? 0);
+    return {
+      totalCount: Number(row?.total_count ?? 0),
+      unreadCount: Number(row?.unread_count ?? 0),
+      unreadBySeverity: {
+        info: Number(row?.unread_info ?? 0),
+        warning: Number(row?.unread_warning ?? 0),
+        error: Number(row?.unread_error ?? 0),
+        critical: criticalUnread,
+      },
+      criticalUnread,
+      hasCriticalUnread: criticalUnread > 0,
+      sources,
+    };
+  }
+
+  /**
+   * Mark all visible unread events matching `filters` as read without altering delivery
+   * `status`, `acceptedAt`, `openedAt`, or retention timestamps.
+   */
+  markAllInboxRead(filters: InboxFilters = {}): StoredEvent[] {
+    this.assertOpen();
+    const { conditions, params } = buildInboxPredicate({
+      ...filters,
+      filter: 'unread',
+    });
+    const rows = this.statement(`
+      UPDATE events
+      SET inbox_unread = 0,
+          inbox_version = inbox_version + 1
+      WHERE ${conditions.join(' AND ')}
+      RETURNING *
+    `).all(...params) as Array<Record<string, unknown>>;
+    return rows.map((row) => this.toEvent(row));
   }
 
   /**

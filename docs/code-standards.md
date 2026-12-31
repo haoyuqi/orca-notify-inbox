@@ -64,6 +64,16 @@
 - Bound `notifications.show` host calls with timeout/`AbortSignal` support (`outcomeUncertain: true` on timeout) and map host `'rate_limited'` / `'failed'` outcomes in `SubmissionService` to HTTP `429` (`rate_limited`) and `503` (`delivery_failed`) without automatic retries.
 - Restrict `GET /v1/notifications/<uuid>` to an allowlisted DTO (`{ id, status, acceptedAt, openedAt, rateLimit }`, never exposing `title`, `body`, `attachments`, or `inboxUnread`), verify active caller ownership via `canAccessCallerData`, and return identical `404 { error: 'not_found' }` for unknown, cross-caller, or revoked records.
 
+## Device access protection and real-time inbox API
+
+- Guard every inbox list, detail, read-state mutation, attachment, subscription, sync, and conversation action with `InboxAccessGuard`, failing closed with sanitized `403` error codes (`http_token_forbidden`, `wrong_host`, `unauthorized_device`, `revoked_device`, `unauthorized_panel`). Never trust client-supplied `paired: true` flags; verify pairing and revocation against server-side registries/callbacks.
+- Restrict HTTP caller tokens strictly to `POST /v1/notifications` and `GET /v1/notifications/<uuid>` (`isHttpSubmissionRouteAllowed`); reject any request carrying HTTP token markers against inbox APIs.
+- Authorize panels strictly by `pluginId === 'notify-inbox'` and `panelId === 'inbox'` (or an explicitly configured server-side `authorizedHostSurfaces` entry with no conflicting `panelId`).
+- Keep `bodyPreview` empty (`''`) and exclude `body` from `search` for `sensitive: true` rows in list/snapshot responses while preserving `title`; return full `body` only from guarded `getDetail` without mutating read state or delivery timestamps, and strip host filesystem paths (`storedPath`, `cwd`) from DTOs.
+- Paginate inbox listings with immutable `(inbox_at, id)` keyset cursors so concurrent inserts or deletes never duplicate or skip surviving rows.
+- Keep `markRead` / `markUnread` / `markAllRead` isolated from delivery `status`, `acceptedAt`, `openedAt`, and retention timestamps; handle duplicate target-state updates idempotently and return `{ updated: false, conflict: true, event }` on optimistic `expectedVersion` mismatches.
+- Track a unique per-boot `hostEpoch`, monotonic `changeSeq`, and per-event `inboxVersion` in `InboxRealtimeHub`; isolate subscriber callback errors, release all subscriptions on panel close/unsubscribe/revocation/worker `dispose()`, trigger snapshot resync on `hostEpoch` mismatch, expired sequence windows, or `knownVersions` drift, and converge client state deterministically with `shouldApplyEventVersion` / `reconcileInboxUpdate` / `reconcileInboxSync` (never letting stale versions overwrite newer state or resurrect deleted items).
+
 ## HTTP ingress and resource protection
 
 - Validate private IPv4/IPv6 listen literals via `parsePrivateListenHost` and port ranges before calling `listen()`, rejecting public IPs, wildcards (`0.0.0.0`, `::`), hostnames, link-local, and multicast addresses.

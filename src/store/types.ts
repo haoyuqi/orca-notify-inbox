@@ -147,6 +147,22 @@ export interface InboxCounts {
   readonly hasCriticalUnread: boolean;
 }
 
+export interface InboxUnreadBySeverity {
+  readonly info: number;
+  readonly warning: number;
+  readonly error: number;
+  readonly critical: number;
+}
+
+export interface InboxStats {
+  readonly totalCount: number;
+  readonly unreadCount: number;
+  readonly unreadBySeverity: InboxUnreadBySeverity;
+  readonly criticalUnread: number;
+  readonly hasCriticalUnread: boolean;
+  readonly sources: readonly string[];
+}
+
 export interface MigrationHookInfo {
   readonly fromVersion: number;
   readonly toVersion: number;
