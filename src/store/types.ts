@@ -110,6 +110,7 @@ export interface InboxFilters {
   readonly source?: string;
   readonly ownerId?: string;
   readonly query?: string;
+  readonly asOfInboxAt?: string;
 }
 
 export interface InboxListQuery extends InboxFilters {

@@ -29,6 +29,11 @@
         box-sizing: border-box;
       }
 
+      html,
+      body {
+        height: 100%;
+      }
+
       body {
         margin: 0;
         padding: 12px;
@@ -42,6 +47,8 @@
         display: flex;
         flex-direction: column;
         gap: 10px;
+        height: calc(100vh - 24px);
+        min-height: 0;
       }
 
       .header {
@@ -50,12 +57,20 @@
         justify-content: space-between;
         gap: 8px;
         flex-wrap: wrap;
+        flex-shrink: 0;
       }
 
       .title-row {
         display: flex;
         align-items: center;
         gap: 8px;
+      }
+
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
       }
 
       h1 {
@@ -88,18 +103,79 @@
         color: #f87171;
       }
 
-      .critical-banner {
+      .critical-banner,
+      .notice-banner {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
         padding: 8px 10px;
         border-radius: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        flex-shrink: 0;
+      }
+
+      .critical-banner {
         background: var(--critical-soft);
         border: 1px solid rgba(239, 68, 68, 0.55);
         color: #fca5a5;
-        font-size: 12px;
-        font-weight: 600;
+      }
+
+      .notice-banner {
+        background: var(--warning-soft);
+        border: 1px solid rgba(217, 119, 6, 0.5);
+        color: inherit;
+      }
+
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+
+      .pane {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-width: 0;
+        min-height: 0;
+      }
+
+      .list-pane {
+        overflow-y: auto;
+        padding-right: 2px;
+      }
+
+      .detail-pane {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 12px;
+        background: var(--surface);
+        overflow-y: auto;
+      }
+
+      @media (min-width: 768px) {
+        .layout.mode-split {
+          grid-template-columns: minmax(280px, 38%) minmax(0, 1fr);
+        }
+        .layout.mode-split .list-pane,
+        .layout.mode-split .detail-pane {
+          display: flex;
+        }
+        .layout.mode-split #detail-back-btn {
+          display: none;
+        }
+      }
+
+      .layout.mode-narrow.view-list .detail-pane {
+        display: none;
+      }
+
+      .layout.mode-narrow.view-detail .list-pane {
+        display: none;
       }
 
       .controls {
@@ -110,6 +186,7 @@
         border: 1px solid var(--border);
         border-radius: 8px;
         background: var(--surface);
+        flex-shrink: 0;
       }
 
       .control-row {
@@ -230,6 +307,18 @@
         display: flex;
         flex-direction: column;
         gap: 5px;
+        cursor: pointer;
+      }
+
+      .row:hover,
+      .row:focus-visible {
+        border-color: rgba(59, 130, 246, 0.55);
+        outline: none;
+      }
+
+      .row-selected {
+        border-color: var(--accent);
+        box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.35);
       }
 
       .row-unread {
@@ -307,7 +396,9 @@
         color: #fca5a5;
       }
 
-      .row-meta {
+      .row-meta,
+      .detail-meta,
+      .detail-tags {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
@@ -335,6 +426,56 @@
         opacity: 0.85;
       }
 
+      .detail-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .detail-title {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+        word-break: break-word;
+      }
+
+      .detail-body {
+        margin: 0;
+        padding: 10px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--bg);
+        white-space: pre-wrap;
+        word-break: break-word;
+        font-size: 13px;
+      }
+
+      .detail-section {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .detail-label {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+
+      .detail-attachments {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 12px;
+      }
+
       .footer {
         display: flex;
         justify-content: center;
@@ -353,10 +494,15 @@
           <h1>Notify Inbox</h1>
           <span id="unread-badge" class="badge hidden"></span>
         </div>
-        <span id="critical-badge" class="badge badge-critical hidden"></span>
+        <div class="header-actions">
+          <span id="critical-badge" class="badge badge-critical hidden"></span>
+          <button id="refresh-btn" type="button" class="btn">Refresh</button>
+          <button id="mark-all-read-btn" type="button" class="btn">Mark All Read</button>
+        </div>
       </header>
 
       <div id="critical-banner" class="critical-banner hidden" role="alert"></div>
+      <div id="offline-banner" class="notice-banner hidden" role="status"></div>
 
       <section class="controls" aria-label="Inbox filters">
         <div class="control-row">
@@ -390,21 +536,57 @@
         </div>
       </section>
 
-      <div id="error-box" class="state-box state-error hidden" role="alert">
-        <div id="error-text"></div>
-        <button id="retry-btn" type="button" class="btn btn-primary">Retry</button>
-      </div>
+      <div id="layout" class="layout mode-split view-list">
+        <section id="list-pane" class="pane list-pane" aria-label="Notification list pane">
+          <div id="error-box" class="state-box state-error hidden" role="alert">
+            <div id="error-text"></div>
+            <button id="retry-btn" type="button" class="btn btn-primary">Retry</button>
+          </div>
 
-      <div id="loading-box" class="state-box hidden">Loading notifications…</div>
+          <div id="loading-box" class="state-box hidden">Loading notifications…</div>
 
-      <div id="empty-box" class="state-box hidden">
-        <div id="empty-text"></div>
-      </div>
+          <div id="empty-box" class="state-box hidden">
+            <div id="empty-text"></div>
+          </div>
 
-      <ul id="event-list" class="list" aria-label="Notification list"></ul>
+          <ul id="event-list" class="list" aria-label="Notification list"></ul>
 
-      <div id="load-more-wrap" class="footer hidden">
-        <button id="load-more-btn" type="button" class="btn">Load more</button>
+          <div id="load-more-wrap" class="footer hidden">
+            <button id="load-more-btn" type="button" class="btn">Load more</button>
+          </div>
+        </section>
+
+        <section id="detail-pane" class="pane detail-pane" aria-label="Notification detail pane">
+          <div class="detail-toolbar">
+            <button id="detail-back-btn" type="button" class="btn">Back</button>
+            <button id="detail-toggle-read-btn" type="button" class="btn hidden"></button>
+          </div>
+
+          <div id="detail-notice-box" class="notice-banner hidden" role="status"></div>
+          <div id="detail-error-box" class="state-box state-error hidden" role="alert">
+            <div id="detail-error-text"></div>
+          </div>
+          <div id="detail-loading-box" class="state-box hidden">Loading details…</div>
+          <div id="detail-empty-box" class="state-box">Select a notification to view details.</div>
+
+          <article id="detail-content" class="pane hidden">
+            <div class="row-top">
+              <h2 id="detail-title" class="detail-title"></h2>
+              <span id="detail-severity" class="severity"></span>
+            </div>
+            <div id="detail-meta" class="detail-meta"></div>
+            <div id="detail-tags" class="detail-tags hidden"></div>
+            <div id="detail-preview-note" class="notice-banner hidden"></div>
+            <div class="detail-section">
+              <div class="detail-label">Message</div>
+              <pre id="detail-body" class="detail-body"></pre>
+            </div>
+            <div id="detail-attachments-wrap" class="detail-section hidden">
+              <div class="detail-label">Attachments</div>
+              <ul id="detail-attachments" class="detail-attachments"></ul>
+            </div>
+          </article>
+        </section>
       </div>
     </main>
 
@@ -415,6 +597,7 @@
         var PAGE_SIZE = 20;
         var DEFAULT_FILTER = 'unread';
         var SEARCH_DEBOUNCE_MS = 200;
+        var SPLIT_BREAKPOINT_PX = 768;
 
         var host = window.orca && window.orca.host;
         var eventsApi = window.orca && window.orca.events;
@@ -422,12 +605,17 @@
         var elUnreadBadge = document.getElementById('unread-badge');
         var elCriticalBadge = document.getElementById('critical-badge');
         var elCriticalBanner = document.getElementById('critical-banner');
+        var elOfflineBanner = document.getElementById('offline-banner');
+        var elRefreshBtn = document.getElementById('refresh-btn');
+        var elMarkAllReadBtn = document.getElementById('mark-all-read-btn');
         var elFilterUnread = document.getElementById('filter-unread');
         var elFilterAll = document.getElementById('filter-all');
         var elFilterSource = document.getElementById('filter-source');
         var elFilterSeverity = document.getElementById('filter-severity');
         var elFilterSearch = document.getElementById('filter-search');
         var elClearFilters = document.getElementById('clear-filters');
+        var elLayout = document.getElementById('layout');
+        var elListPane = document.getElementById('list-pane');
         var elErrorBox = document.getElementById('error-box');
         var elErrorText = document.getElementById('error-text');
         var elRetryBtn = document.getElementById('retry-btn');
@@ -437,6 +625,23 @@
         var elEventList = document.getElementById('event-list');
         var elLoadMoreWrap = document.getElementById('load-more-wrap');
         var elLoadMoreBtn = document.getElementById('load-more-btn');
+
+        var elDetailBackBtn = document.getElementById('detail-back-btn');
+        var elDetailToggleReadBtn = document.getElementById('detail-toggle-read-btn');
+        var elDetailNoticeBox = document.getElementById('detail-notice-box');
+        var elDetailErrorBox = document.getElementById('detail-error-box');
+        var elDetailErrorText = document.getElementById('detail-error-text');
+        var elDetailLoadingBox = document.getElementById('detail-loading-box');
+        var elDetailEmptyBox = document.getElementById('detail-empty-box');
+        var elDetailContent = document.getElementById('detail-content');
+        var elDetailTitle = document.getElementById('detail-title');
+        var elDetailSeverity = document.getElementById('detail-severity');
+        var elDetailMeta = document.getElementById('detail-meta');
+        var elDetailTags = document.getElementById('detail-tags');
+        var elDetailPreviewNote = document.getElementById('detail-preview-note');
+        var elDetailBody = document.getElementById('detail-body');
+        var elDetailAttachmentsWrap = document.getElementById('detail-attachments-wrap');
+        var elDetailAttachments = document.getElementById('detail-attachments');
 
         var state = {
           filter: DEFAULT_FILTER,
@@ -458,11 +663,28 @@
           needsResync: false,
           lastFailedAction: null,
           requestToken: 0,
+          detailRequestToken: 0,
           subscriptionId: null,
+          activeHostId: (window.orca && window.orca.hostId) || '',
+          online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+          viewportMode: (window.innerWidth || 0) >= SPLIT_BREAKPOINT_PX ? 'split' : 'narrow',
+          activeView: 'list',
+          selectedEventId: null,
+          detail: null,
+          detailLoading: false,
+          detailMutating: false,
+          markingAllRead: false,
+          detailErrorCode: null,
+          detailError: null,
+          detailNotice: null,
+          pendingTarget: null,
+          retainedRow: null,
+          savedScrollTop: 0,
         };
 
         var searchTimer = null;
         var eventSub = null;
+        var clickSub = null;
 
         function unwrapResult(res) {
           return res && typeof res === 'object' && 'output' in res ? res.output : res;
@@ -480,6 +702,52 @@
           return (cleaned || 'Failed to load notifications.').slice(0, 200);
         }
 
+        function classifyDetailError(err) {
+          var code = '';
+          var status = null;
+          if (err && typeof err === 'object') {
+            if (typeof err.code === 'string') code = err.code.toLowerCase();
+            else if (typeof err.error === 'string') code = err.error.toLowerCase();
+            if (typeof err.status === 'number') status = err.status;
+          }
+          var msg = err && typeof err.message === 'string'
+            ? err.message.toLowerCase()
+            : typeof err === 'string'
+              ? err.toLowerCase()
+              : '';
+          if (code === 'not_found' || status === 404 || msg.indexOf('not_found') !== -1) {
+            return { code: 'not_found', message: 'This notification has expired or is no longer available.' };
+          }
+          if (code === 'revoked_device' || msg.indexOf('revoked_device') !== -1) {
+            return { code: 'revoked_device', message: 'Access to this notification was revoked for this device.' };
+          }
+          if (code === 'unauthorized_device' || msg.indexOf('unauthorized_device') !== -1) {
+            return { code: 'unauthorized_device', message: 'This device is not authorized to view this notification.' };
+          }
+          if (code === 'wrong_host' || msg.indexOf('wrong_host') !== -1) {
+            return { code: 'wrong_host', message: 'This notification belongs to a different host.' };
+          }
+          if (code === 'unauthorized_panel' || msg.indexOf('unauthorized_panel') !== -1) {
+            return { code: 'unauthorized_panel', message: 'This panel is not authorized to view this notification.' };
+          }
+          if (code === 'http_token_forbidden' || msg.indexOf('http_token_forbidden') !== -1) {
+            return { code: 'http_token_forbidden', message: 'This credential cannot access notification details.' };
+          }
+          if (
+            code === 'offline' ||
+            code === 'enotfound' ||
+            code === 'econnrefused' ||
+            code === 'econnreset' ||
+            code === 'etimedout' ||
+            msg.indexOf('offline') !== -1 ||
+            msg.indexOf('network') !== -1 ||
+            msg.indexOf('failed to fetch') !== -1
+          ) {
+            return { code: 'offline', message: 'Offline — unable to load notification details right now.' };
+          }
+          return { code: 'unknown', message: 'Unable to load notification details.' };
+        }
+
         function callPlugin(name, input) {
           if (!host || typeof host.call !== 'function') {
             return Promise.reject(new Error('Unsupported runtime: window.orca.host is unavailable.'));
@@ -493,6 +761,29 @@
             return Object.assign({}, item, { bodyPreview: '' });
           }
           return item;
+        }
+
+        function detailToListItem(detail) {
+          return {
+            id: detail.id,
+            source: detail.source,
+            title: detail.title,
+            bodyPreview: detail.sensitive ? '' : String(detail.body || '').slice(0, 160),
+            severity: detail.severity,
+            createdAt: detail.createdAt,
+            acceptedAt: detail.acceptedAt,
+            openedAt: detail.openedAt,
+            inboxAt: detail.inboxAt,
+            status: detail.status,
+            inboxUnread: detail.inboxUnread,
+            inboxVersion: detail.inboxVersion,
+            sensitive: detail.sensitive,
+            silent: detail.silent,
+            tags: Array.isArray(detail.tags) ? detail.tags.slice() : [],
+            clickBehavior: detail.clickBehavior,
+            conversationId: detail.conversationId,
+            attachmentCount: Array.isArray(detail.attachments) ? detail.attachments.length : 0,
+          };
         }
 
         function matchesLiteralSearch(item, query) {
@@ -523,12 +814,43 @@
           var list = Object.keys(state.itemsById).map(function (id) {
             return state.itemsById[id];
           });
+          if (state.retainedRow) {
+            var retained = state.retainedRow;
+            var replaced = false;
+            for (var i = 0; i < list.length; i += 1) {
+              if (list[i].id === retained.id) {
+                if (retained.inboxVersion >= list[i].inboxVersion) {
+                  list[i] = retained;
+                }
+                replaced = true;
+                break;
+              }
+            }
+            if (!replaced) {
+              list.push(retained);
+            }
+          }
           list.sort(function (a, b) {
             if (a.inboxAt !== b.inboxAt) return a.inboxAt > b.inboxAt ? -1 : 1;
             if (a.id !== b.id) return a.id > b.id ? -1 : 1;
             return 0;
           });
           return list;
+        }
+
+        function computeMaxInboxAt(items) {
+          var maxIso = null;
+          var maxTime = -Infinity;
+          items.forEach(function (item) {
+            if (!item || typeof item.inboxAt !== 'string') return;
+            var ms = Date.parse(item.inboxAt);
+            if (!Number.isFinite(ms)) return;
+            if (maxIso === null || ms > maxTime) {
+              maxTime = ms;
+              maxIso = new Date(ms).toISOString();
+            }
+          });
+          return maxIso;
         }
 
         function mergeSources(statsSources, items) {
@@ -593,6 +915,10 @@
           );
         }
 
+        function clearRetainedRow() {
+          state.retainedRow = null;
+        }
+
         function renderSources() {
           var currentValue = state.source || '';
           clearChildren(elFilterSource);
@@ -614,6 +940,85 @@
             elFilterSource.appendChild(opt);
           });
           elFilterSource.value = currentValue;
+        }
+
+        function renderDetail() {
+          elLayout.classList.toggle('mode-split', state.viewportMode === 'split');
+          elLayout.classList.toggle('mode-narrow', state.viewportMode === 'narrow');
+          elLayout.classList.toggle('view-list', state.activeView === 'list');
+          elLayout.classList.toggle('view-detail', state.activeView === 'detail');
+
+          elDetailNoticeBox.textContent = state.detailNotice || '';
+          elDetailNoticeBox.classList.toggle('hidden', !state.detailNotice);
+
+          elDetailErrorText.textContent = state.detailError || '';
+          elDetailErrorBox.classList.toggle('hidden', !state.detailError);
+
+          elDetailLoadingBox.classList.toggle('hidden', !state.detailLoading);
+
+          var detail = state.detail;
+          var hasDetail = !state.detailLoading && detail !== null;
+          elDetailContent.classList.toggle('hidden', !hasDetail);
+          elDetailEmptyBox.classList.toggle(
+            'hidden',
+            state.detailLoading || hasDetail || Boolean(state.detailError) || Boolean(state.detailNotice),
+          );
+
+          elDetailToggleReadBtn.classList.toggle('hidden', !hasDetail);
+          if (!hasDetail) {
+            return;
+          }
+
+          elDetailToggleReadBtn.disabled = state.detailMutating;
+          elDetailToggleReadBtn.textContent = detail.inboxUnread ? 'Mark Read' : 'Mark Unread';
+
+          elDetailTitle.textContent = detail.title || '';
+          elDetailSeverity.className = 'severity sev-' + detail.severity;
+          elDetailSeverity.textContent = detail.severity;
+
+          clearChildren(elDetailMeta);
+          [
+            detail.source,
+            formatTimestamp(detail.inboxAt || detail.createdAt),
+            detail.inboxUnread ? 'Unread' : 'Read',
+            detail.sensitive ? 'Sensitive' : '',
+            detail.silent ? 'Silent' : '',
+          ].forEach(function (label) {
+            if (!label) return;
+            var pill = document.createElement('span');
+            pill.className = 'pill';
+            pill.textContent = label;
+            elDetailMeta.appendChild(pill);
+          });
+
+          clearChildren(elDetailTags);
+          var tags = Array.isArray(detail.tags) ? detail.tags : [];
+          elDetailTags.classList.toggle('hidden', tags.length === 0);
+          tags.forEach(function (tag) {
+            var tagPill = document.createElement('span');
+            tagPill.className = 'pill';
+            tagPill.textContent = '#' + tag;
+            elDetailTags.appendChild(tagPill);
+          });
+
+          if (detail.clickBehavior === 'conversation') {
+            elDetailPreviewNote.textContent =
+              'Investigation preview — opening this notification does not launch an Agent automatically.';
+            elDetailPreviewNote.classList.remove('hidden');
+          } else {
+            elDetailPreviewNote.classList.add('hidden');
+          }
+
+          elDetailBody.textContent = detail.body || '';
+
+          clearChildren(elDetailAttachments);
+          var atts = Array.isArray(detail.attachments) ? detail.attachments : [];
+          elDetailAttachmentsWrap.classList.toggle('hidden', atts.length === 0);
+          atts.forEach(function (att) {
+            var li = document.createElement('li');
+            li.textContent = att.filename + ' (' + att.mimeType + ', ' + att.sizeBytes + ' bytes)';
+            elDetailAttachments.appendChild(li);
+          });
         }
 
         function render() {
@@ -644,6 +1049,15 @@
             elCriticalBanner.classList.add('hidden');
           }
 
+          if (!state.online) {
+            elOfflineBanner.textContent = state.pendingTarget
+              ? 'Offline — pending notification will open when reconnected.'
+              : 'Offline — showing cached notifications.';
+            elOfflineBanner.classList.remove('hidden');
+          } else {
+            elOfflineBanner.classList.add('hidden');
+          }
+
           elFilterUnread.setAttribute('aria-pressed', state.filter === 'unread' ? 'true' : 'false');
           elFilterAll.setAttribute('aria-pressed', state.filter === 'all' ? 'true' : 'false');
           elFilterSeverity.value = state.severity || '';
@@ -661,6 +1075,7 @@
           }
 
           var items = getSortedItems();
+          elMarkAllReadBtn.disabled = state.markingAllRead || items.length === 0;
           elLoadingBox.classList.toggle('hidden', !state.loading);
 
           clearChildren(elEventList);
@@ -668,6 +1083,12 @@
             items.forEach(function (item) {
               var li = document.createElement('li');
               li.className = 'row';
+              li.setAttribute('tabindex', '0');
+              li.setAttribute('role', 'button');
+              li.setAttribute('data-event-id', item.id);
+              if (item.id === state.selectedEventId) {
+                li.classList.add('row-selected');
+              }
               if (item.inboxUnread) {
                 li.classList.add('row-unread');
                 if (item.severity === 'critical') {
@@ -744,6 +1165,16 @@
                 li.appendChild(body);
               }
 
+              li.addEventListener('click', function () {
+                void openEvent(item.id);
+              });
+              li.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                  ev.preventDefault();
+                  void openEvent(item.id);
+                }
+              });
+
               elEventList.appendChild(li);
             });
           }
@@ -762,9 +1193,167 @@
           elLoadMoreWrap.classList.toggle('hidden', !showLoadMore);
           elLoadMoreBtn.disabled = state.loadingMore;
           elLoadMoreBtn.textContent = state.loadingMore ? 'Loading…' : 'Load more';
+
+          renderDetail();
+        }
+
+        function applyMutationResult(result, retainIfUnread) {
+          if (!result || !result.event) return;
+          var ev = result.event;
+          if (state.detail && state.detail.id === ev.id) {
+            state.detail = ev;
+          } else if (state.selectedEventId === ev.id) {
+            state.detail = ev;
+          }
+          var rowDto = detailToListItem(ev);
+          if (retainIfUnread && state.filter === 'unread' && !ev.inboxUnread) {
+            state.retainedRow = rowDto;
+          } else if (state.retainedRow && state.retainedRow.id === ev.id) {
+            state.retainedRow = rowDto;
+          }
+          state.versions[ev.id] = ev.inboxVersion;
+          if (matchesActiveFilters(rowDto)) {
+            state.itemsById[ev.id] = rowDto;
+          } else {
+            delete state.itemsById[ev.id];
+          }
+          if (result.stats) {
+            state.stats = result.stats;
+          }
+        }
+
+        function openEvent(eventId) {
+          var token = ++state.detailRequestToken;
+          if (state.viewportMode === 'narrow' && state.activeView !== 'detail') {
+            state.savedScrollTop = elListPane.scrollTop;
+          }
+          if (state.selectedEventId !== eventId) {
+            clearRetainedRow();
+            state.detail = null;
+          }
+          state.activeView = 'detail';
+          state.selectedEventId = eventId;
+          state.detailLoading = true;
+          state.detailErrorCode = null;
+          state.detailError = null;
+          state.detailNotice = null;
+          render();
+
+          return callPlugin('inbox.detail', { eventId: eventId })
+            .then(function (detail) {
+              if (token !== state.detailRequestToken) return;
+              state.detail = detail;
+              state.detailLoading = false;
+              state.detailErrorCode = null;
+              state.detailError = null;
+
+              if (detail && detail.inboxUnread) {
+                return callPlugin('inbox.markRead', {
+                  eventId: detail.id,
+                  expectedVersion: detail.inboxVersion,
+                })
+                  .then(function (result) {
+                    if (token !== state.detailRequestToken) return;
+                    applyMutationResult(result, true);
+                    render();
+                  })
+                  .catch(function (err) {
+                    if (token !== state.detailRequestToken) return;
+                    var classified = classifyDetailError(err);
+                    state.detailErrorCode = classified.code;
+                    state.detailError = classified.message;
+                    render();
+                  });
+              }
+
+              render();
+            })
+            .catch(function (err) {
+              if (token !== state.detailRequestToken) return;
+              var classified = classifyDetailError(err);
+              state.detailLoading = false;
+              state.detail = null;
+              state.detailErrorCode = classified.code;
+              state.detailError = classified.message;
+              render();
+            });
+        }
+
+        function backToList() {
+          state.detailRequestToken += 1;
+          state.detailLoading = false;
+          state.activeView = 'list';
+          render();
+          if (state.viewportMode === 'narrow') {
+            elListPane.scrollTop = state.savedScrollTop;
+          }
+        }
+
+        function handleNotificationClick(target) {
+          if (!target || !target.hostId || !target.eventId) return Promise.resolve();
+          if (state.activeHostId && target.hostId !== state.activeHostId) {
+            state.pendingTarget = null;
+            state.detailNotice = null;
+            state.detailErrorCode = 'wrong_host';
+            state.detailError = 'This notification belongs to a different host.';
+            state.activeView = 'detail';
+            render();
+            return Promise.resolve();
+          }
+          if (!state.online) {
+            if (state.viewportMode === 'narrow' && state.activeView !== 'detail') {
+              state.savedScrollTop = elListPane.scrollTop;
+            }
+            state.activeView = 'detail';
+            state.selectedEventId = target.eventId;
+            state.detail = null;
+            state.detailLoading = false;
+            state.pendingTarget = { hostId: target.hostId, eventId: target.eventId };
+            state.detailErrorCode = 'offline';
+            state.detailError = null;
+            state.detailNotice = 'Offline — this notification will open when reconnected.';
+            render();
+            return Promise.resolve();
+          }
+          state.pendingTarget = null;
+          state.detailNotice = null;
+          return openEvent(target.eventId);
+        }
+
+        function handleReconnect() {
+          state.online = true;
+          var target = state.pendingTarget;
+          if (!target) {
+            if (state.detailErrorCode === 'offline') {
+              state.detailErrorCode = null;
+              state.detailError = null;
+              state.detailNotice = null;
+            }
+            render();
+            return Promise.resolve();
+          }
+          if (state.activeHostId && target.hostId !== state.activeHostId) {
+            state.pendingTarget = null;
+            state.detailErrorCode = 'wrong_host';
+            state.detailError = 'This notification belongs to a different host.';
+            render();
+            return Promise.resolve();
+          }
+          return openEvent(target.eventId).then(function () {
+            if (state.detailErrorCode === 'offline') {
+              state.pendingTarget = target;
+              state.detailError = null;
+              state.detailNotice = 'Offline — this notification will open when reconnected.';
+            } else {
+              state.pendingTarget = null;
+              state.detailNotice = null;
+            }
+            render();
+          });
         }
 
         function loadInitial() {
+          clearRetainedRow();
           var token = ++state.requestToken;
           state.loading = true;
           state.loadingMore = false;
@@ -916,6 +1505,14 @@
               delete state.versions[delta.eventId];
               delete state.itemsById[delta.eventId];
             }
+            if (state.retainedRow && state.retainedRow.id === delta.eventId) {
+              clearRetainedRow();
+            }
+            if (state.detail && state.detail.id === delta.eventId) {
+              state.detail = null;
+              state.detailErrorCode = 'not_found';
+              state.detailError = 'This notification has expired or is no longer available.';
+            }
             render();
             return;
           }
@@ -951,6 +1548,18 @@
                   })
                 : null;
             state.versions[delta.eventId] = delta.inboxVersion;
+            if (state.detail && state.detail.id === delta.eventId && delta.inboxVersion > state.detail.inboxVersion) {
+              state.detail = Object.assign({}, state.detail, {
+                inboxUnread: delta.inboxUnread,
+                inboxVersion: delta.inboxVersion,
+              });
+            }
+            if (state.retainedRow && state.retainedRow.id === delta.eventId && delta.inboxVersion > state.retainedRow.inboxVersion) {
+              state.retainedRow = Object.assign({}, state.retainedRow, {
+                inboxUnread: delta.inboxUnread,
+                inboxVersion: delta.inboxVersion,
+              });
+            }
             if (updated && matchesActiveFilters(updated)) {
               state.itemsById[updated.id] = updated;
               state.availableSources = mergeSources(state.availableSources, [updated]);
@@ -969,6 +1578,9 @@
             } else if (payload && payload.delta) {
               applyDelta(payload.delta);
             }
+          });
+          clickSub = eventsApi.on('inbox.notificationClick', function (target) {
+            void handleNotificationClick(target);
           });
           callPlugin('inbox.subscribe', {})
             .then(function (sub) {
@@ -990,12 +1602,95 @@
             eventSub.dispose();
             eventSub = null;
           }
+          if (clickSub && typeof clickSub.dispose === 'function') {
+            clickSub.dispose();
+            clickSub = null;
+          }
           if (state.subscriptionId) {
             var id = state.subscriptionId;
             state.subscriptionId = null;
             callPlugin('inbox.unsubscribe', { subscriptionId: id }).catch(function () {});
           }
         }
+
+        function handleResize() {
+          var nextMode = (window.innerWidth || 0) >= SPLIT_BREAKPOINT_PX ? 'split' : 'narrow';
+          if (state.viewportMode !== nextMode) {
+            state.viewportMode = nextMode;
+            render();
+          }
+        }
+
+        elRefreshBtn.addEventListener('click', function () {
+          void loadInitial();
+        });
+
+        elMarkAllReadBtn.addEventListener('click', function () {
+          var cutoff = computeMaxInboxAt(getSortedItems());
+          if (!cutoff) return;
+          var filter = { asOfInboxAt: cutoff };
+          if (state.source) filter.source = state.source;
+          if (state.severity) filter.severity = state.severity;
+          if (state.search) filter.search = state.search;
+          state.markingAllRead = true;
+          render();
+          callPlugin('inbox.markAllRead', { filter: filter })
+            .then(function (result) {
+              state.markingAllRead = false;
+              if (result && result.stats) state.stats = result.stats;
+              if (result && Array.isArray(result.updatedIds)) {
+                var updatedSet = Object.create(null);
+                result.updatedIds.forEach(function (id) {
+                  updatedSet[id] = true;
+                });
+                if (state.detail && updatedSet[state.detail.id] && state.detail.inboxUnread) {
+                  state.detail = Object.assign({}, state.detail, {
+                    inboxUnread: false,
+                    inboxVersion: state.detail.inboxVersion + 1,
+                  });
+                }
+                if (state.retainedRow && updatedSet[state.retainedRow.id] && state.retainedRow.inboxUnread) {
+                  state.retainedRow = Object.assign({}, state.retainedRow, {
+                    inboxUnread: false,
+                    inboxVersion: state.retainedRow.inboxVersion + 1,
+                  });
+                }
+              }
+              render();
+            })
+            .catch(function (err) {
+              state.markingAllRead = false;
+              state.error = sanitizeError(err);
+              render();
+            });
+        });
+
+        elDetailBackBtn.addEventListener('click', backToList);
+
+        elDetailToggleReadBtn.addEventListener('click', function () {
+          var detail = state.detail;
+          if (!detail || state.detailMutating) return;
+          var action = detail.inboxUnread ? 'inbox.markRead' : 'inbox.markUnread';
+          state.detailMutating = true;
+          state.detailError = null;
+          render();
+          callPlugin(action, {
+            eventId: detail.id,
+            expectedVersion: detail.inboxVersion,
+          })
+            .then(function (result) {
+              state.detailMutating = false;
+              applyMutationResult(result, action === 'inbox.markRead');
+              render();
+            })
+            .catch(function (err) {
+              state.detailMutating = false;
+              var classified = classifyDetailError(err);
+              state.detailErrorCode = classified.code;
+              state.detailError = classified.message;
+              render();
+            });
+        });
 
         elFilterUnread.addEventListener('click', function () {
           if (state.filter === 'unread' && !state.error) return;
@@ -1065,6 +1760,14 @@
           void loadMore();
         });
 
+        window.addEventListener('resize', handleResize);
+        window.addEventListener('online', function () {
+          void handleReconnect();
+        });
+        window.addEventListener('offline', function () {
+          state.online = false;
+          render();
+        });
         window.addEventListener('pagehide', teardownRealtime);
         window.addEventListener('beforeunload', teardownRealtime);
 

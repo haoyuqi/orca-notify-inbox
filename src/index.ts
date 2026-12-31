@@ -361,6 +361,20 @@ export {
   isHttpSubmissionRouteAllowed,
 } from './inbox/access-guard.ts';
 export {
+  DEFAULT_SPLIT_BREAKPOINT_PX,
+  InboxDetailController,
+  classifyInboxError,
+  type ClassifiedInboxError,
+  type InboxActiveView,
+  type InboxDetailControllerOptions,
+  type InboxDetailDataClient,
+  type InboxDetailErrorCode,
+  type InboxDetailState,
+  type InboxViewportMode,
+  type NotificationClickTarget,
+  type OpenEventOptions,
+} from './inbox/detail-controller.ts';
+export {
   InboxService,
   InboxServiceError,
   toInboxEventDetail,

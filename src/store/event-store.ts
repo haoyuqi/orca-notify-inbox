@@ -235,6 +235,11 @@ function buildInboxPredicate(filters: InboxFilters): {
     conditions.push('owner_id = ?');
     params.push(filters.ownerId);
   }
+  if (filters.asOfInboxAt !== undefined) {
+    const cutoff = toUtcIso(filters.asOfInboxAt, 'asOfInboxAt');
+    conditions.push('COALESCE(inbox_at, accepted_at, opened_at, created_at) <= ?');
+    params.push(cutoff);
+  }
   if (filters.query !== undefined) {
     const needle = filters.query.toLowerCase();
     if (needle.length > 0) {
