@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import type { WireAttachment } from '../events/types.ts';
 import { decodeStrictBase64, sanitizeDisplayFilename } from './base64.ts';
+import { validatePdfInWorker } from './pdf-validator.ts';
 import {
   AttachmentValidationError,
   DEFAULT_IMAGE_WORKER_MAX_OLD_GEN_MB,
@@ -15,8 +16,10 @@ import {
   MAX_IMAGE_HEIGHT,
   MAX_IMAGE_PIXELS,
   MAX_IMAGE_WIDTH,
+  SUPPORTED_PDF_MIME_TYPE,
   type AttachmentValidationErrorCode,
   type SupportedImageMimeType,
+  type ValidateAttachmentOptions,
   type ValidateImageOptions,
   type ValidatedAttachment,
   type ValidatedImageMetadata,
@@ -256,23 +259,60 @@ export function validateImageInWorker(
 }
 
 /**
- * Strictly decode Base64, sanitize display filename, and validate a single PNG/JPEG
- * attachment inside the isolated worker thread.
+ * Strictly decode Base64, sanitize display filename, and validate a single PNG, JPEG,
+ * or PDF attachment inside an isolated worker thread.
  */
 export async function validateAndDecodeAttachment(
   attachment: WireAttachment,
-  options: ValidateImageOptions = {},
+  options: ValidateAttachmentOptions = {},
 ): Promise<ValidatedAttachment> {
   const mimeType = attachment.mimeType.trim().toLowerCase();
+  const maxBytes = options.maxBytes ?? MAX_ATTACHMENT_BYTES;
+
+  if (mimeType === SUPPORTED_PDF_MIME_TYPE) {
+    const bytes = decodeStrictBase64(attachment.contentBase64, maxBytes);
+    const pdfOptions = {
+      ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+      ...(options.maxBytes !== undefined ? { maxBytes: options.maxBytes } : {}),
+      ...(options.maxPages !== undefined ? { maxPages: options.maxPages } : {}),
+      ...(options.maxObjects !== undefined ? { maxObjects: options.maxObjects } : {}),
+      ...(options.maxInflatedStreamBytes !== undefined
+        ? { maxInflatedStreamBytes: options.maxInflatedStreamBytes }
+        : {}),
+      ...(options.maxTotalInflatedBytes !== undefined
+        ? { maxTotalInflatedBytes: options.maxTotalInflatedBytes }
+        : {}),
+      ...(options.maxDecompressionRatio !== undefined
+        ? { maxDecompressionRatio: options.maxDecompressionRatio }
+        : {}),
+      ...(options.maxOldGenerationSizeMb !== undefined
+        ? { maxOldGenerationSizeMb: options.maxOldGenerationSizeMb }
+        : {}),
+      ...(options.maxYoungGenerationSizeMb !== undefined
+        ? { maxYoungGenerationSizeMb: options.maxYoungGenerationSizeMb }
+        : {}),
+      ...(options.stackSizeMb !== undefined ? { stackSizeMb: options.stackSizeMb } : {}),
+    };
+    const metadata = await validatePdfInWorker(bytes, pdfOptions);
+    return {
+      id: randomUUID(),
+      displayFilename: sanitizeDisplayFilename(attachment.filename),
+      mimeType: metadata.mimeType,
+      pageCount: metadata.pageCount,
+      sizeBytes: metadata.sizeBytes,
+      sha256: metadata.sha256,
+      bytes,
+    };
+  }
+
   if (!isSupportedImageMimeType(mimeType)) {
     throw new AttachmentValidationError(
       'unsupported_attachment_type',
-      `Unsupported image attachment MIME type "${mimeType}"`,
+      `Unsupported attachment MIME type "${mimeType}"`,
       400,
     );
   }
 
-  const maxBytes = options.maxBytes ?? MAX_ATTACHMENT_BYTES;
   const bytes = decodeStrictBase64(attachment.contentBase64, maxBytes);
   const metadata = await validateImageInWorker(bytes, mimeType, options);
 
@@ -293,7 +333,7 @@ export async function validateAndDecodeAttachment(
  */
 export async function validateAndDecodeAttachments(
   attachments: readonly WireAttachment[],
-  options: ValidateImageOptions = {},
+  options: ValidateAttachmentOptions = {},
 ): Promise<ValidatedAttachment[]> {
   if (attachments.length === 0) {
     return [];

@@ -38,11 +38,14 @@
 
 | Path | Responsibility |
 | --- | --- |
-| `src/attachments/types.ts` | Attachment limits (`2` per event, `4 MiB` decoded, `4096x4096` / `16,777,216` px), MIME-to-extension maps, worker resource limit defaults, and typed `AttachmentValidationError` (`400`/`413`) / `AttachmentStoreError`. |
+| `src/attachments/types.ts` | Attachment limits (`2` per event, `4 MiB` decoded, `4096x4096` / `16,777,216` px, PDF max `50` pages / `2,000` objects / `8 MiB` stream / `16 MiB` total inflated / `100x` ratio / `1600px` render cap), MIME-to-extension maps, worker resource limit defaults, and typed `AttachmentValidationError` (`400`/`413`) / `AttachmentStoreError`. |
 | `src/attachments/base64.ts` | Strict RFC 4648 canonical Base64 decoder (`decodeStrictBase64`, pre/post-decode size enforcement) and display-only `sanitizeDisplayFilename`. |
-| `src/attachments/image-validator.ts` | Spawns isolated `node:worker_threads` validation (`validateImageInWorker`, resolving `.ts` source and compiled `.js` worker paths) with bounded timeout and V8 resource limits, plus `validateAndDecodeAttachment` / `validateAndDecodeAttachments`. |
+| `src/attachments/image-validator.ts` | Spawns isolated `node:worker_threads` validation (`validateImageInWorker`, resolving `.ts` source and compiled `.js` worker paths) with bounded timeout and V8 resource limits, plus `validateAndDecodeAttachment` / `validateAndDecodeAttachments` routing `image/png`, `image/jpeg`, and `application/pdf`. |
 | `src/attachments/image-worker.ts` | Worker-thread strict binary parser for PNG (signature, chunk lengths, CRC-32, IHDR/PLTE/IDAT/IEND ordering, no trailing bytes) and JPEG (SOI, markers, SOF dimensions, SOS entropy scan, EOI, no trailing bytes), verifying real format matches declared MIME. |
-| `src/attachments/attachment-store.ts` | Isolated raw file storage strictly under `stateDir/attachments/<eventId>/<attachmentId>.<ext>` (`0700` dirs, `0600` files, `O_NOFOLLOW` symlink rejection, atomic temp+rename writes, integrity-checked `readAttachment`, and `deleteEventAttachments` cleanup). |
+| `src/attachments/pdf-validator.ts` | Spawns isolated `node:worker_threads` PDF inspection (`validatePdfInWorker`, `resolvePdfWorkerUrl` for `.ts` source and compiled `.js` builds) with bounded timeout and V8 memory resource limits. |
+| `src/attachments/pdf-renderer.ts` | `PdfPageRenderer` providing bounded on-demand PDF page rendering inside isolated workers with per-`requestKey` stale-request cancellation (`pdf_render_cancelled`), `AbortSignal` support, timeout isolation, and `dispose()`. |
+| `src/attachments/pdf-worker.ts` | Worker-thread PDF inspector and on-demand page renderer: validates `%PDF-1.x`/`2.0` header, `%%EOF`, cross-reference structure, object/page limits, regular and compressed `/ObjStm` streams with bounded `zlib` inflation, rejects scripts/active actions/embedded files/encryption (including hex-escaped names), and renders requested pages to self-contained RGB PNGs with a built-in 5x7 bitmap font. |
+| `src/attachments/attachment-store.ts` | Isolated raw file storage strictly under `stateDir/attachments/<eventId>/<attachmentId>.<ext>` (`png`, `jpg`, `pdf`; `0700` dirs, `0600` files, `O_NOFOLLOW` symlink rejection, atomic temp+rename writes, integrity-checked `readAttachment`, and `deleteEventAttachments` cleanup). |
 
 ## Delivery quota, idempotent retry, native delivery, and status query
 
