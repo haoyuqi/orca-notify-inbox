@@ -212,6 +212,37 @@ describe('RateLimiter dual token buckets', () => {
   });
 });
 
+function makeValidPngBase64(): string {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i += 1) {
+    let c = i;
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    const typeAndData = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    let crc = 0xffffffff;
+    for (let i = 0; i < typeAndData.length; i += 1) {
+      crc = table[(crc ^ typeAndData[i]!) & 0xff]! ^ (crc >>> 8);
+    }
+    const crcBuf = Buffer.alloc(4);
+    crcBuf.writeUInt32BE((crc ^ 0xffffffff) >>> 0, 0);
+    return Buffer.concat([len, typeAndData, crcBuf]);
+  };
+  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(1, 0);
+  ihdr.writeUInt32BE(1, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  const idat = Buffer.from([0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01]);
+  return Buffer.concat([sig, chunk('IHDR', ihdr), chunk('IDAT', idat), chunk('IEND', Buffer.alloc(0))]).toString('base64');
+}
+
 describe('SubmissionService idempotency, concurrency, retry, backlog caps, and status query', () => {
   it('shares a single in-flight delivery promise for concurrent same-key submissions and generates new UUIDs for one-shot events', async () => {
     const store = new EventStore(makeStateDir());
@@ -409,7 +440,7 @@ describe('SubmissionService idempotency, concurrency, retry, backlog caps, and s
             {
               filename: 'graph.png',
               mimeType: 'image/png',
-              contentBase64: Buffer.from('pngbytes').toString('base64'),
+              contentBase64: makeValidPngBase64(),
             },
           ],
         },

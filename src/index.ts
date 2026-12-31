@@ -232,6 +232,35 @@ export {
   type WireConversationOverride,
 } from './events/types.ts';
 
+export { AttachmentStore } from './attachments/attachment-store.ts';
+export { decodeStrictBase64, sanitizeDisplayFilename } from './attachments/base64.ts';
+export {
+  validateAndDecodeAttachment,
+  validateAndDecodeAttachments,
+  validateImageInWorker,
+} from './attachments/image-validator.ts';
+export {
+  AttachmentStoreError,
+  AttachmentValidationError,
+  DEFAULT_IMAGE_WORKER_MAX_OLD_GEN_MB,
+  DEFAULT_IMAGE_WORKER_MAX_YOUNG_GEN_MB,
+  DEFAULT_IMAGE_WORKER_STACK_MB,
+  DEFAULT_IMAGE_WORKER_TIMEOUT_MS,
+  EXTENSION_TO_MIME,
+  MAX_IMAGE_HEIGHT,
+  MAX_IMAGE_PIXELS,
+  MAX_IMAGE_WIDTH,
+  MIME_TO_EXTENSION,
+  SUPPORTED_IMAGE_MIME_TYPES,
+  type AttachmentStoreErrorCode,
+  type AttachmentValidationErrorCode,
+  type ReadAttachmentResult,
+  type SupportedImageMimeType,
+  type ValidateImageOptions,
+  type ValidatedAttachment,
+  type ValidatedImageMetadata,
+} from './attachments/types.ts';
+
 export {
   DEFAULT_CALLER_DELIVERY_CAPACITY,
   DEFAULT_CALLER_REFILL_INTERVAL_MS,

@@ -121,15 +121,18 @@ export function deriveCallerOwnerId(
 
 export function resolveCallerPolicy(callerId: string, policy?: CallerPolicy): ResolvedCallerPolicy {
   const conv = policy?.conversation;
-  const allowedAttachmentTypes: AttachmentType[] = policy?.allowedAttachmentTypes
-    ? [...policy.allowedAttachmentTypes]
-    : policy?.allowAttachments === true
-      ? [...ATTACHMENT_TYPE_VALUES]
-      : [];
+  const allowedAttachmentTypes: AttachmentType[] =
+    policy?.allowAttachments === false
+      ? []
+      : policy?.allowedAttachmentTypes
+        ? [...policy.allowedAttachmentTypes]
+        : policy?.allowAttachments === true
+          ? [...ATTACHMENT_TYPE_VALUES]
+          : [];
 
   return {
     allowedSources: policy?.allowedSources ? [...policy.allowedSources] : [callerId],
-    allowAttachments: allowedAttachmentTypes.length > 0,
+    allowAttachments: policy?.allowAttachments === false ? false : allowedAttachmentTypes.length > 0,
     allowedAttachmentTypes,
     maxSeverity: policy?.maxSeverity ?? 'critical',
     requireSensitive: policy?.requireSensitive ?? false,

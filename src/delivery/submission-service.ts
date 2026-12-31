@@ -1,4 +1,7 @@
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { AttachmentStore } from '../attachments/attachment-store.ts';
+import { validateAndDecodeAttachments } from '../attachments/image-validator.ts';
+import { AttachmentValidationError, type ValidatedAttachment } from '../attachments/types.ts';
 import { canAccessCallerData } from '../auth/caller-auth.ts';
 import type { AuthenticatedCaller } from '../auth/types.ts';
 import type { NotifyConfig } from '../config/types.ts';
@@ -10,7 +13,6 @@ import {
   type AuthorizedEvent,
   type CanonicalEvent,
   type StandardWireEvent,
-  type WireAttachment,
   type WireConversationOverride,
 } from '../events/types.ts';
 import type {
@@ -58,17 +60,6 @@ function toStatusDto(event: StoredEvent, rateLimit: RateLimitSnapshot): Notifica
     openedAt: event.openedAt,
     rateLimit,
   };
-}
-
-function toPlaceholderAttachmentMetadata(attachments: readonly WireAttachment[]): AttachmentMetadata[] {
-  return attachments.map((att) => ({
-    id: randomUUID(),
-    filename: att.filename,
-    mimeType: att.mimeType,
-    sizeBytes: Buffer.byteLength(att.contentBase64, 'base64'),
-    sha256: createHash('sha256').update(att.contentBase64, 'utf8').digest('hex'),
-    storedPath: '',
-  }));
 }
 
 function storedToCanonical(stored: StoredEvent, caller: AuthenticatedCaller): CanonicalEvent {
@@ -122,6 +113,7 @@ function storedToCanonical(stored: StoredEvent, caller: AuthenticatedCaller): Ca
  */
 export class SubmissionService {
   readonly #eventStore: EventStore;
+  readonly #attachmentStore: AttachmentStore;
   readonly #rateLimiter: RateLimiter;
   readonly #deliver: DeliveryAdapter;
   readonly #getConfig: () => NotifyConfig | undefined;
@@ -136,6 +128,7 @@ export class SubmissionService {
 
   constructor(options: SubmissionServiceOptions) {
     this.#eventStore = options.eventStore;
+    this.#attachmentStore = options.attachmentStore ?? new AttachmentStore(options.eventStore.stateDir);
     this.#rateLimiter = options.rateLimiter ?? new RateLimiter();
     this.#deliver = options.deliver;
     this.#getConfig = options.getConfig ?? (() => options.globalConfig);
@@ -150,6 +143,10 @@ export class SubmissionService {
       options.maxOneShotFailedGlobal ?? DEFAULT_MAX_ONE_SHOT_FAILED_GLOBAL;
     this.#oneShotFailedRetentionMs =
       options.oneShotFailedRetentionMs ?? ONE_SHOT_FAILED_RETENTION_MS;
+  }
+
+  get attachmentStore(): AttachmentStore {
+    return this.#attachmentStore;
   }
 
   get rateLimiter(): RateLimiter {
@@ -185,6 +182,12 @@ export class SubmissionService {
       if (error instanceof EventValidationError) {
         return {
           status: 400,
+          body: { error: error.code, code: error.code },
+        };
+      }
+      if (error instanceof AttachmentValidationError) {
+        return {
+          status: error.status,
           body: { error: error.code, code: error.code },
         };
       }
@@ -265,7 +268,57 @@ export class SubmissionService {
       return authResult.response;
     }
 
-    const admission = this.#admitNewEvent(authResult.event, ts);
+    // Strictly decode and validate all attachments inside isolated worker threads
+    // before writing any files, admitting the event, or consuming rate-limit quota.
+    let validatedAttachments: ValidatedAttachment[] = [];
+    if (authResult.event.attachments.length > 0) {
+      try {
+        validatedAttachments = await validateAndDecodeAttachments(authResult.event.attachments);
+      } catch (error) {
+        if (error instanceof AttachmentValidationError) {
+          return {
+            status: error.status,
+            body: { error: error.code, code: error.code },
+          };
+        }
+        throw error;
+      }
+    }
+
+    const eventId = randomUUID();
+    let attachmentMetadata: AttachmentMetadata[] = [];
+    if (validatedAttachments.length > 0) {
+      try {
+        attachmentMetadata = this.#attachmentStore.writeEventAttachments(
+          eventId,
+          validatedAttachments,
+        );
+      } catch {
+        this.#attachmentStore.deleteEventAttachments(eventId);
+        return {
+          status: 503,
+          body: {
+            error: 'attachment_storage_failed',
+            code: 'attachment_storage_failed',
+          },
+        };
+      }
+    }
+
+    let admission;
+    try {
+      admission = this.#admitNewEvent(authResult.event, ts, eventId, attachmentMetadata);
+    } catch (error) {
+      if (attachmentMetadata.length > 0) {
+        this.#attachmentStore.deleteEventAttachments(eventId);
+      }
+      throw error;
+    }
+
+    if (admission.status !== 'created' && attachmentMetadata.length > 0) {
+      this.#attachmentStore.deleteEventAttachments(eventId);
+    }
+
     if (admission.status === 'capacity_reached') {
       return {
         status: 503,
@@ -329,11 +382,17 @@ export class SubmissionService {
     }
   }
 
-  #admitNewEvent(authorized: AuthorizedEvent, ts: number) {
+  #admitNewEvent(
+    authorized: AuthorizedEvent,
+    ts: number,
+    eventId: string,
+    attachments: readonly AttachmentMetadata[],
+  ) {
     const createdAtIso = new Date(ts).toISOString();
     const oneShotCutoffIso = new Date(ts - this.#oneShotFailedRetentionMs).toISOString();
     return this.#eventStore.admitEvent(
       {
+        id: eventId,
         ownerId: authorized.ownerId,
         idempotencyKey: authorized.eventKey,
         explicitEventKey: authorized.explicitEventKey,
@@ -345,7 +404,7 @@ export class SubmissionService {
         silent: authorized.silent,
         tags: authorized.tags,
         clickBehavior: authorized.clickBehavior,
-        attachments: toPlaceholderAttachmentMetadata(authorized.attachments),
+        attachments,
         conversationTarget: authorized.conversationTarget ?? null,
         conversationPrompt: authorized.prompt ?? null,
         customPrompt: authorized.customPrompt,
@@ -374,6 +433,7 @@ export class SubmissionService {
     if (!quota.allowed) {
       if (!storedEvent.explicitEventKey) {
         this.#eventStore.deleteFailedOneShot(storedEvent.id);
+        this.#attachmentStore.deleteEventAttachments(storedEvent.id);
       }
       return {
         status: 429,
@@ -411,6 +471,7 @@ export class SubmissionService {
         if (deliveryResult?.outcome === 'rate_limited') {
           if (!storedEvent.explicitEventKey) {
             this.#eventStore.deleteFailedOneShot(storedEvent.id);
+            this.#attachmentStore.deleteEventAttachments(storedEvent.id);
           }
           const retryAfterSeconds =
             typeof deliveryResult.retryAfterSeconds === 'number' &&

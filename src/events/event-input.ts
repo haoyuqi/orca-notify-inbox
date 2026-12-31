@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthenticatedCaller } from '../auth/types.ts';
+import { AttachmentValidationError } from '../attachments/types.ts';
 import { MAX_PROMPT_LENGTH, MAX_TAG_LENGTH, MAX_TAGS } from '../config/loader.ts';
 import {
   SEVERITY_VALUES,
@@ -237,12 +238,17 @@ function parseAttachment(raw: unknown, index: number): WireAttachment {
   if (typeof raw.contentBase64 !== 'string') {
     throw new EventValidationError(`${ctx}.contentBase64 must be a string`);
   }
-  if (
-    raw.contentBase64.length === 0 ||
-    raw.contentBase64.length > MAX_ATTACHMENT_BASE64_LENGTH ||
-    CONTROL_CHAR_RE.test(raw.contentBase64)
-  ) {
-    throw new EventValidationError(`${ctx}.contentBase64 must be a non-empty base64 string within size limits`);
+  if (raw.contentBase64.length === 0 || CONTROL_CHAR_RE.test(raw.contentBase64)) {
+    throw new EventValidationError(
+      `${ctx}.contentBase64 must be a non-empty base64 string without control characters`,
+    );
+  }
+  if (raw.contentBase64.length > MAX_ATTACHMENT_BASE64_LENGTH) {
+    throw new AttachmentValidationError(
+      'attachment_too_large',
+      `${ctx}.contentBase64 exceeds maximum allowed attachment size`,
+      413,
+    );
   }
 
   return {

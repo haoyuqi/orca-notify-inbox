@@ -34,6 +34,16 @@
 | `src/events/authorization.ts` | Caller and host policy enforcement (`authorizeEvent`) returning `AuthorizedEvent` or throwing `403` `EventPolicyError` for disallowed sources, severity, silent criticals, attachment MIME types, and conversation/prompt/project/model/modeId overrides. |
 | `src/events/types.ts` | Typed wire/canonical/authorized event interfaces and sanitized `EventValidationError` (`400`) / `EventPolicyError` (`403`) classes. |
 
+## Attachments, isolated validation, and raw storage
+
+| Path | Responsibility |
+| --- | --- |
+| `src/attachments/types.ts` | Attachment limits (`2` per event, `4 MiB` decoded, `4096x4096` / `16,777,216` px), MIME-to-extension maps, worker resource limit defaults, and typed `AttachmentValidationError` (`400`/`413`) / `AttachmentStoreError`. |
+| `src/attachments/base64.ts` | Strict RFC 4648 canonical Base64 decoder (`decodeStrictBase64`, pre/post-decode size enforcement) and display-only `sanitizeDisplayFilename`. |
+| `src/attachments/image-validator.ts` | Spawns isolated `node:worker_threads` validation (`validateImageInWorker`, resolving `.ts` source and compiled `.js` worker paths) with bounded timeout and V8 resource limits, plus `validateAndDecodeAttachment` / `validateAndDecodeAttachments`. |
+| `src/attachments/image-worker.ts` | Worker-thread strict binary parser for PNG (signature, chunk lengths, CRC-32, IHDR/PLTE/IDAT/IEND ordering, no trailing bytes) and JPEG (SOI, markers, SOF dimensions, SOS entropy scan, EOI, no trailing bytes), verifying real format matches declared MIME. |
+| `src/attachments/attachment-store.ts` | Isolated raw file storage strictly under `stateDir/attachments/<eventId>/<attachmentId>.<ext>` (`0700` dirs, `0600` files, `O_NOFOLLOW` symlink rejection, atomic temp+rename writes, integrity-checked `readAttachment`, and `deleteEventAttachments` cleanup). |
+
 ## Delivery quota, idempotent retry, native delivery, and status query
 
 | Path | Responsibility |
@@ -68,7 +78,7 @@
 | `src/inbox/inbox-service.ts` | `InboxService` providing guarded keyset-paginated listing (redacting `bodyPreview` for `sensitive: true` rows), `getStats`, non-mutating `getDetail` (stripping host paths), optimistic/idempotent `markRead` / `markUnread`, filtered `markAllRead`, and DTO/delta emission helpers. |
 | `src/inbox/realtime-hub.ts` | `InboxRealtimeHub` managing per-boot `hostEpoch`, monotonic `changeSeq`, bounded delta history, isolated subscriptions with idempotent unsubscribe/dispose, reconnect `sync` with epoch/sequence/version-drift resync snapshots, and pure client convergence helpers (`shouldApplyEventVersion`, `reconcileInboxUpdate`, `reconcileInboxSync`). |
 | `src/inbox/types.ts` | Shared TypeScript interfaces for inbox access contexts, DTOs, queries, deltas, subscription handles, sync responses, and client convergence state. |
-| `src/index.ts` | Public metadata, worker lifecycle/diagnostic, config loader, auth, HTTP ingress, event validation/authorization, conversation target/prompt/re-authorization, delivery/rate-limiter, event store/retention, and inbox access/service/realtime exports compiled to `dist/`. |
+| `src/index.ts` | Public metadata, worker lifecycle/diagnostic, config loader, auth, HTTP ingress, event validation/authorization, attachment validation/storage, conversation target/prompt/re-authorization, delivery/rate-limiter, event store/retention, and inbox access/service/realtime exports compiled to `dist/`. |
 
 ## Build and quality pipeline
 

@@ -12,6 +12,8 @@ export interface AttachmentMetadata {
   readonly sizeBytes: number;
   readonly sha256: string;
   readonly storedPath: string;
+  readonly width?: number;
+  readonly height?: number;
 }
 
 export interface ConversationTarget {
@@ -23,6 +25,7 @@ export interface ConversationTarget {
 }
 
 export interface CreateEventInput {
+  readonly id?: string;
   readonly ownerId: string;
   readonly idempotencyKey: string;
   readonly explicitEventKey?: boolean;
