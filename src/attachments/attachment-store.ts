@@ -27,7 +27,7 @@ import {
   MAX_ATTACHMENT_BYTES,
   MIME_TO_EXTENSION,
   type ReadAttachmentResult,
-  type SupportedImageMimeType,
+  type SupportedAttachmentMimeType,
   type ValidatedAttachment,
 } from './types.ts';
 
@@ -111,8 +111,8 @@ function safeUnlink(filePath: string): void {
   }
 }
 
-function isSupportedMime(mime: string): mime is SupportedImageMimeType {
-  return mime === 'image/png' || mime === 'image/jpeg';
+function isSupportedMime(mime: string): mime is SupportedAttachmentMimeType {
+  return mime === 'image/png' || mime === 'image/jpeg' || mime === 'application/pdf';
 }
 
 /**
@@ -205,8 +205,9 @@ export class AttachmentStore {
           filename: att.displayFilename,
           mimeType: att.mimeType,
           sizeBytes: att.sizeBytes,
-          width: att.width,
-          height: att.height,
+          ...(att.width !== undefined ? { width: att.width } : {}),
+          ...(att.height !== undefined ? { height: att.height } : {}),
+          ...(att.pageCount !== undefined ? { pageCount: att.pageCount } : {}),
           sha256: att.sha256,
           storedPath: `${eventId}/${filename}`,
         });
@@ -251,15 +252,23 @@ export class AttachmentStore {
       `attachments/${eventId}`,
     );
 
-    const candidates: Array<{ readonly ext: 'png' | 'jpg'; readonly mime: SupportedImageMimeType }> =
+    const candidates: Array<{
+      readonly ext: 'png' | 'jpg' | 'pdf';
+      readonly mime: SupportedAttachmentMimeType;
+    }> =
       expectedMetadata && isSupportedMime(expectedMetadata.mimeType)
         ? [{ ext: MIME_TO_EXTENSION[expectedMetadata.mimeType], mime: expectedMetadata.mimeType }]
         : [
             { ext: 'png', mime: EXTENSION_TO_MIME.png },
             { ext: 'jpg', mime: EXTENSION_TO_MIME.jpg },
+            { ext: 'pdf', mime: EXTENSION_TO_MIME.pdf },
           ];
 
-    let resolved: { readonly filePath: string; readonly relativeKey: string; readonly mime: SupportedImageMimeType } | undefined;
+    let resolved: {
+      readonly filePath: string;
+      readonly relativeKey: string;
+      readonly mime: SupportedAttachmentMimeType;
+    } | undefined;
     for (const candidate of candidates) {
       const filename = `${attachmentId}.${candidate.ext}`;
       const fullPath = path.join(eventDir, filename);

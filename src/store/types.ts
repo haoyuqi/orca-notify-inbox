@@ -14,6 +14,7 @@ export interface AttachmentMetadata {
   readonly storedPath: string;
   readonly width?: number;
   readonly height?: number;
+  readonly pageCount?: number;
 }
 
 export interface ConversationTarget {
