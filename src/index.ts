@@ -266,3 +266,36 @@ export type {
   RateLimiterOptions,
   SubmissionServiceOptions,
 } from './delivery/types.ts';
+
+export {
+  buildConversationPrompt,
+  normalizeConversationLocale,
+} from './conversation/prompt-builder.ts';
+export { reauthorizeConversationLaunch } from './conversation/reauthorization.ts';
+export {
+  DEFAULT_CONVERSATION_FS_HOOKS,
+  normalizeSafeAbsoluteDirectoryPath,
+  resolveCanonicalTargetDirectory,
+  resolveConversationTarget,
+  validateCustomPromptText,
+  verifyModelAndOptionsAgainstConfig,
+} from './conversation/target-resolver.ts';
+export {
+  ConversationAuthError,
+  MAX_CONVERSATION_PROMPT_LENGTH,
+  SUPPORTED_CONVERSATION_LOCALES,
+  type BuildConversationPromptInput,
+  type BuiltConversationPrompt,
+  type ConversationAttachmentRef,
+  type ConversationAuthErrorCode,
+  type ConversationEventContent,
+  type ConversationFsHooks,
+  type ConversationFsStats,
+  type ConversationLocale,
+  type ConversationTargetOverrideInput,
+  type ConversationTargetSnapshot,
+  type PromptSource,
+  type ReauthorizationResult,
+  type ReauthorizeConversationLaunchInput,
+  type ResolveConversationTargetInput,
+} from './conversation/types.ts';
