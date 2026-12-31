@@ -43,6 +43,15 @@
 | `src/delivery/submission-service.ts` | `SubmissionService` coordinating validation, `(ownerId, eventKey)` deduplication, concurrent in-flight delivery sharing, failed-event retry re-authorization against stored snapshots, backlog admission caps, silent acceptance, host rate-limit/failure HTTP mapping (`429`/`503`), immediate cleanup of rate-limited one-shot rows, and allowlisted status queries (`GET /v1/notifications/<uuid>`). |
 | `src/delivery/types.ts` | Typed rate-limit snapshots, delivery outcomes/adapter signature (`DeliveryResult`, `DeliveryAdapter`), status DTO, and submission service options. |
 
+## Conversation target resolution, prompts, and re-authorization
+
+| Path | Responsibility |
+| --- | --- |
+| `src/conversation/target-resolver.ts` | Three-tier conversation target merging (`globalConfig.conversation` -> `caller.defaults.conversation` -> `event.conversation`), canonical `lstatSync`/`realpathSync` path validation with injectable `fsHooks`, global/caller allowlist enforcement, mapping-bypass rejection, and frozen `ConversationTargetSnapshot` creation. |
+| `src/conversation/prompt-builder.ts` | Prompt precedence (`request` > `caller_default` > `builtin`), exact `4096` UTF-16 code unit custom prompt cap, 9-locale normalization (`en`, `zh-CN`, `ar`, `ru`, `es`, `fr`, `ja`, `ko`, `pt-BR` with `en` fallback), untrusted external event wrapping, and default-off attachment sharing (host-local path and validated MIME type only). |
+| `src/conversation/reauthorization.ts` | Secondary `reauthorizeConversationLaunch(...)` verifier re-checking live config, caller/key ownership (`canAccessCallerData`), `conversation.enabled`, `allowPrompt`, mapping bypass, canonical directory swap detection, and model/mode/thinking allowlists before initial launch and failed-launch retries. |
+| `src/conversation/types.ts` | Shared types, locale/limit constants, and sanitized `ConversationAuthError` class/codes. |
+
 ## Persistence and retention
 
 | Path | Responsibility |
@@ -50,7 +59,7 @@
 | `src/store/event-store.ts` | Host-isolated `node:sqlite` (`DatabaseSync`) event store (`stateDir/events.sqlite`, `0600` file mode, WAL, foreign keys), pre-delivery `'failed'` persistence with `(owner_id, idempotency_key)` idempotency, transactional backlog cap admission (`admitEvent`), immediate one-shot rate-limit cleanup (`deleteFailedOneShot`), separate delivery lifecycle vs inbox read state, keyset inbox listing, and transactional `PRAGMA user_version` (`0 -> 1 -> 2`) migrations. |
 | `src/store/retention.ts` | `sweepExpiredEvents` and `RetentionManager` enforcing 1–365 day retention (30-day default), 5-minute unaccepted one-shot cleanup with in-flight exclusions, explicit-key `'failed'` preservation, and symlink-safe attachment cleanup inside `stateDir/attachments`. |
 | `src/store/types.ts` | Shared TypeScript interfaces for stored events, attachments, backlog admission results, inbox queries/cursors, migration hooks, retention results, and `EventStoreError`. |
-| `src/index.ts` | Public metadata, worker lifecycle/diagnostic, config loader, auth, HTTP ingress, event validation/authorization, delivery/rate-limiter, and event store/retention exports compiled to `dist/`. |
+| `src/index.ts` | Public metadata, worker lifecycle/diagnostic, config loader, auth, HTTP ingress, event validation/authorization, conversation target/prompt/re-authorization, delivery/rate-limiter, and event store/retention exports compiled to `dist/`. |
 
 ## Build and quality pipeline
 
