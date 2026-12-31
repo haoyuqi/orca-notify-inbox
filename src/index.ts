@@ -430,3 +430,52 @@ export {
   type InboxSyncResponse,
   type InboxVersionedRef,
 } from './inbox/types.ts';
+
+export {
+  SAFE_MARKDOWN_CSS,
+  escapeHtml,
+  escapeHtmlAttribute,
+  parseSafeMarkdown,
+  renderPlainTextFallback,
+  renderSafeMarkdownHtml,
+  sanitizeMarkdownUrl,
+} from './markdown/safe-markdown.ts';
+export {
+  ALLOWED_MARKDOWN_PROTOCOLS,
+  DEFAULT_MAX_MARKDOWN_BLOCKS,
+  DEFAULT_MAX_MARKDOWN_INPUT_CHARS,
+  DEFAULT_MAX_MARKDOWN_INLINE_NODES,
+  DEFAULT_MAX_MARKDOWN_NESTING_DEPTH,
+  DEFAULT_MAX_MARKDOWN_URL_LENGTH,
+  type MarkdownBlock,
+  type MarkdownFallbackReason,
+  type MarkdownInline,
+  type MarkdownListItem,
+  type MarkdownParseOptions,
+  type MarkdownParseResult,
+  type MarkdownRenderMode,
+  type MarkdownRenderOptions,
+} from './markdown/types.ts';
+
+export {
+  UI_MESSAGES,
+  UI_THEME_AND_LAYOUT_CSS,
+  createTranslator,
+  getLayoutAttributes,
+  getLocaleDirection,
+  normalizeUiLocale,
+  normalizeUiTheme,
+} from './i18n/messages.ts';
+export {
+  SUPPORTED_UI_LOCALES,
+  UI_MESSAGE_KEYS,
+  UI_THEMES,
+  type LayoutAttributes,
+  type TextDirection,
+  type UiLocale,
+  type UiMessageCatalog,
+  type UiMessageKey,
+  type UiTheme,
+  type UiTranslationParams,
+  type UiTranslator,
+} from './i18n/types.ts';

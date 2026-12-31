@@ -83,7 +83,11 @@
 | `src/inbox/status-badge.ts` | `formatInboxStatusBar`, `StatusBadgeTracker`, and `INBOX_OPEN_COMMAND_ID` formatting status bar unread/critical badges strictly from numeric counts and runtime phase without exposing event content. |
 | `src/inbox/list-controller.ts` | Headless `InboxListController` and `matchesLiteralSearch` driving default-unread inbox state, keyset pagination, combined filters, literal substring search, sanitized errors + retry recovery, sensitive preview redaction, and version-convergent real-time deltas/sync without marking events read. |
 | `src/inbox/types.ts` | Shared TypeScript interfaces for inbox access contexts, DTOs, queries, deltas, subscription handles, sync responses, and client convergence state. |
-| `src/index.ts` | Public metadata, worker lifecycle/diagnostic, config loader, auth, HTTP ingress, event validation/authorization, attachment validation/storage, conversation target/prompt/re-authorization, delivery/rate-limiter, event store/retention, and inbox access/service/realtime exports compiled to `dist/`. |
+| `src/markdown/safe-markdown.ts` | Pure TypeScript safe Markdown parser/renderer (`parseSafeMarkdown`, `renderSafeMarkdownHtml`, `renderPlainTextFallback`), strict URL sanitizer (`sanitizeMarkdownUrl`), HTML escapers (`escapeHtml`, `escapeHtmlAttribute`), and wrapping-safe logical-property stylesheet (`SAFE_MARKDOWN_CSS`). |
+| `src/markdown/types.ts` | Safe Markdown AST block/inline types, render mode/fallback reasons, and default complexity limits. |
+| `src/i18n/messages.ts` | Complete 9-locale UI message catalog (`UI_MESSAGES`), locale normalization (`normalizeUiLocale`), RTL direction helper (`getLocaleDirection`), safe `{param}` interpolating translator (`createTranslator`), layout/theme attributes (`getLayoutAttributes`, `normalizeUiTheme`), and accessible theme/RTL/focus stylesheet (`UI_THEME_AND_LAYOUT_CSS`). |
+| `src/i18n/types.ts` | Shared TypeScript interfaces for supported UI locales, complete message key union (`UI_MESSAGE_KEYS`), themes, directions, and translator contracts. |
+| `src/index.ts` | Public metadata, worker lifecycle/diagnostic, config loader, auth, HTTP ingress, event validation/authorization, attachment validation/storage, conversation target/prompt/re-authorization, delivery/rate-limiter, event store/retention, inbox access/service/realtime, safe Markdown, and i18n/theme exports compiled to `dist/`. |
 
 ## Build and quality pipeline
 
