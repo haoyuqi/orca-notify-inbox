@@ -921,8 +921,10 @@ export class EventStore {
       throw new EventStoreError('STORE_INVALID_VALUE', `tags exceeds maximum of ${MAX_TAGS}`);
     }
 
+    const id = input.id !== undefined ? assertNonEmptyString(input.id, 'id') : randomUUID();
+
     return {
-      id: randomUUID(),
+      id,
       ownerId,
       idempotencyKey,
       explicitEventKey: input.explicitEventKey === false ? 0 : 1,

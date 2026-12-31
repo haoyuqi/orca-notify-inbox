@@ -10,7 +10,7 @@ coverage/
 .env.*
 config.json
 callers/
-attachments/
+/attachments/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm

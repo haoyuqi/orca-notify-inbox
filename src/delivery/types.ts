@@ -58,6 +58,7 @@ export interface NotificationStatusDto {
 
 export interface SubmissionServiceOptions {
   readonly eventStore: EventStore;
+  readonly attachmentStore?: import('../attachments/attachment-store.ts').AttachmentStore;
   readonly deliver: DeliveryAdapter;
   readonly rateLimiter?: import('./rate-limiter.ts').RateLimiter;
   readonly globalConfig?: NotifyConfig;

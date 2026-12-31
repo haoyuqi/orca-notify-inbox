@@ -53,6 +53,16 @@
 - Enforce prompt precedence (`request` > `caller_default` > `builtin`), cap custom prompts at `4,096` UTF-16 code units (counting surrogate pairs as 2 units), support all 9 client locales (`en`, `zh-CN`, `ar`, `ru`, `es`, `fr`, `ja`, `ko`, `pt-BR`) with deterministic fallback to `en`, wrap all event metadata/title/body inside explicit untrusted-external-event delimiters (neutralizing closing-tag breakouts), and leave attachment sharing disabled by default (when explicitly enabled, include only validated host-local paths and supported MIME types).
 - Before initial Agent launch and before any failed-launch retry, run `reauthorizeConversationLaunch` against live config, active caller/key ownership (`canAccessCallerData`), `conversation.enabled`, `allowPrompt`, mapping status, canonical directory equality (catching directory/symlink swap attacks), and model/mode/thinking allowlists; return sanitized `{ ok: false, code, status, reason }` results without leaking host paths or secrets.
 
+## Attachments, image validation, and raw storage
+
+- Disable attachments by default (`policy.allowAttachments` defaults to `false`), enforce caller `allowedAttachmentTypes` MIME allowlists (explicit `allowAttachments: false` overrides any listed types), and re-check current attachment permissions on retries of stored failed events (`403 forbidden_attachment`).
+- Enforce at most `2` attachments per event and `4 MiB` (`4 * 1024 * 1024` bytes) decoded size per attachment using `decodeStrictBase64`, rejecting malformed characters, whitespace, non-canonical padding bits, and oversized payloads (pre- and post-decode, HTTP `413`).
+- Sanitize caller-supplied `filename` strictly for display (`sanitizeDisplayFilename`, stripping separators, `..`, null bytes, and control chars); never use it to construct filesystem paths.
+- Validate PNG and JPEG payloads inside an isolated `node:worker_threads` worker (`image-worker.ts`, resolving both `.ts` source and compiled `.js` paths) with bounded timeout and V8 resource limits: verify magic bytes match declared MIME, enforce `1..4096` width/height and `<= 16,777,216` pixels, verify PNG chunk lengths/CRC-32/IHDR/IDAT/IEND and JPEG markers/SOF/SOS/EOI, and reject truncated streams or trailing bytes after IEND/EOI.
+- Persist validated raw files strictly inside `stateDir/attachments/<eventId>/<attachmentId>.<ext>` using UUIDs and MIME-derived extensions with `0700` directories, `0600` files, `O_NOFOLLOW` symlink rejection, and atomic temp-file + rename writes.
+- Decode, validate, and clean up attachments so invalid/malformed/spoofed/oversized payloads never consume delivery rate-limit quota and failed writes, capacity rejections, or rate-limited one-shot events leave zero orphan files on disk.
+- Keep attachment metadata, raw bytes, and filesystem paths out of `GET /v1/notifications/<uuid>`; expose raw reads only through `AttachmentStore.readAttachment(eventId, attachmentId)`.
+
 ## Delivery quotas, idempotency, and status queries
 
 - Enforce dual-bucket delivery rate limits atomically (`10` global capacity / `+1` per `6s`; `3` per-caller capacity / `+1` per `12s`): deny with `429 rate_limited` and `Retry-After` without consuming from the other bucket when either is empty, and expose only the smaller remaining balance under `scope: 'plugin'` in `RateLimitSnapshot`.
