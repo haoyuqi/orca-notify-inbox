@@ -144,10 +144,11 @@ describe('resident worker lifecycle', () => {
       assert.equal(status.resident, true);
       assert.equal(status.listeners.length, 1);
       assert.equal(status.activeTimers, 1);
-      assert.equal(status.activeSubscriptions, 2);
+      assert.equal(status.activeSubscriptions, 3);
 
       const rpc = mock.panelHandlers.get('runtime.status');
       assert.ok(rpc);
+      assert.ok(mock.panelHandlers.has('inbox.open'));
       const rpcStatus = (await rpc(null)) as typeof status;
       assert.equal(rpcStatus.phase, 'running');
 

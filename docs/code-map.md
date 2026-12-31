@@ -4,10 +4,10 @@
 
 | Path | Responsibility |
 | --- | --- |
-| `orca-plugin.json` | Format 2 Orca plugin manifest (`trusted-worker`, `engines.orca >= 1.4.248`, `pluginApi: 1`, `statusBarItems`, `panels`, and `dist/worker/main.js` entrypoint). |
-| `panel/index.html` | Host-local Inbox sidebar panel calling `plugin.request` (`runtime.status`) via `window.orca.host`. |
+| `orca-plugin.json` | Format 2 Orca plugin manifest (`trusted-worker`, `engines.orca >= 1.4.248`, `pluginApi: 1`, `statusBarItems`, `commands` including `inbox.open`, `panels`, and `dist/worker/main.js` entrypoint). |
+| `panel/index.html` | Self-contained vanilla HTML/CSS/JS Inbox sidebar panel using `window.orca.host` (`plugin.request`) and `textContent` rendering with unread/critical header alerts, Unread/All + source/severity/literal-search filters, clear filters, sensitive body redaction, empty/error/Retry states, keyset "Load more" pagination, and live delta subscription. |
 | `src/worker/main.ts` | Default worker entrypoint (`export default async function activate(orca)`) enforcing single-instance activation and serialized teardown across hot-reloads or repeated enables. |
-| `src/worker/lifecycle.ts` | `WorkerLifecycleManager` owning managed listeners, timers, panel/event subscriptions, optional `inbox.*` RPC handlers (`list`, `stats`, `detail`, `markRead`, `markUnread`, `markAllRead`, `subscribe`, `unsubscribe`, `sync`), status bar health updates, and idempotent `dispose()` tearing down active realtime subscriptions. |
+| `src/worker/lifecycle.ts` | `WorkerLifecycleManager` owning managed listeners, timers, panel/event subscriptions, `inbox.open` command/entry handler, optional `inbox.*` RPC handlers (`list`, `stats`, `detail`, `markRead`, `markUnread`, `markAllRead`, `subscribe`, `unsubscribe`, `sync`), real-time status bar unread/critical badge updates via `observeStats`, and idempotent `dispose()` tearing down active subscriptions. |
 | `src/worker/diagnostics.ts` | Orca Host API version, required/optional method, and capability diagnostics (`supported`, `degraded`, `unsupported`). |
 | `src/worker/types.ts` | Shared TypeScript interfaces for the Orca worker context, diagnostics, and lifecycle snapshots. |
 
@@ -76,7 +76,9 @@
 | --- | --- |
 | `src/inbox/access-guard.ts` | `InboxAccessGuard` restricting inbox listing, detail reading, read-state mutation, attachment access, subscriptions, and conversation handoff to authorized Orca host + paired device + authorized panel/surface contexts with sanitized error codes (`http_token_forbidden`, `wrong_host`, `unauthorized_device`, `revoked_device`, `unauthorized_panel`), plus `isHttpSubmissionRouteAllowed` verifying the HTTP token route boundary. |
 | `src/inbox/inbox-service.ts` | `InboxService` providing guarded keyset-paginated listing (redacting `bodyPreview` for `sensitive: true` rows), `getStats`, non-mutating `getDetail` (stripping host paths), optimistic/idempotent `markRead` / `markUnread`, filtered `markAllRead`, and DTO/delta emission helpers. |
-| `src/inbox/realtime-hub.ts` | `InboxRealtimeHub` managing per-boot `hostEpoch`, monotonic `changeSeq`, bounded delta history, isolated subscriptions with idempotent unsubscribe/dispose, reconnect `sync` with epoch/sequence/version-drift resync snapshots, and pure client convergence helpers (`shouldApplyEventVersion`, `reconcileInboxUpdate`, `reconcileInboxSync`). |
+| `src/inbox/realtime-hub.ts` | `InboxRealtimeHub` managing per-boot `hostEpoch`, monotonic `changeSeq`, bounded delta history, isolated subscriptions with idempotent unsubscribe/dispose, sanitized host-internal `observeStats` status badge observer, reconnect `sync` with epoch/sequence/version-drift resync snapshots, and pure client convergence helpers (`shouldApplyEventVersion`, `reconcileInboxUpdate`, `reconcileInboxSync`). |
+| `src/inbox/status-badge.ts` | `formatInboxStatusBar`, `StatusBadgeTracker`, and `INBOX_OPEN_COMMAND_ID` formatting status bar unread/critical badges strictly from numeric counts and runtime phase without exposing event content. |
+| `src/inbox/list-controller.ts` | Headless `InboxListController` and `matchesLiteralSearch` driving default-unread inbox state, keyset pagination, combined filters, literal substring search, sanitized errors + retry recovery, sensitive preview redaction, and version-convergent real-time deltas/sync without marking events read. |
 | `src/inbox/types.ts` | Shared TypeScript interfaces for inbox access contexts, DTOs, queries, deltas, subscription handles, sync responses, and client convergence state. |
 | `src/index.ts` | Public metadata, worker lifecycle/diagnostic, config loader, auth, HTTP ingress, event validation/authorization, attachment validation/storage, conversation target/prompt/re-authorization, delivery/rate-limiter, event store/retention, and inbox access/service/realtime exports compiled to `dist/`. |
 
