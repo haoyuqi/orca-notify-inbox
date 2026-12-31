@@ -7,7 +7,7 @@
 | `orca-plugin.json` | Format 2 Orca plugin manifest (`trusted-worker`, `engines.orca >= 1.4.248`, `pluginApi: 1`, `statusBarItems`, `panels`, and `dist/worker/main.js` entrypoint). |
 | `panel/index.html` | Host-local Inbox sidebar panel calling `plugin.request` (`runtime.status`) via `window.orca.host`. |
 | `src/worker/main.ts` | Default worker entrypoint (`export default async function activate(orca)`) enforcing single-instance activation and serialized teardown across hot-reloads or repeated enables. |
-| `src/worker/lifecycle.ts` | `WorkerLifecycleManager` owning managed listeners, timers, panel/event subscriptions, status bar health updates, and idempotent `dispose()`. |
+| `src/worker/lifecycle.ts` | `WorkerLifecycleManager` owning managed listeners, timers, panel/event subscriptions, optional `inbox.*` RPC handlers (`list`, `stats`, `detail`, `markRead`, `markUnread`, `markAllRead`, `subscribe`, `unsubscribe`, `sync`), status bar health updates, and idempotent `dispose()` tearing down active realtime subscriptions. |
 | `src/worker/diagnostics.ts` | Orca Host API version, required/optional method, and capability diagnostics (`supported`, `degraded`, `unsupported`). |
 | `src/worker/types.ts` | Shared TypeScript interfaces for the Orca worker context, diagnostics, and lifecycle snapshots. |
 
@@ -56,10 +56,19 @@
 
 | Path | Responsibility |
 | --- | --- |
-| `src/store/event-store.ts` | Host-isolated `node:sqlite` (`DatabaseSync`) event store (`stateDir/events.sqlite`, `0600` file mode, WAL, foreign keys), pre-delivery `'failed'` persistence with `(owner_id, idempotency_key)` idempotency, transactional backlog cap admission (`admitEvent`), immediate one-shot rate-limit cleanup (`deleteFailedOneShot`), separate delivery lifecycle vs inbox read state, keyset inbox listing, and transactional `PRAGMA user_version` (`0 -> 1 -> 2`) migrations. |
+| `src/store/event-store.ts` | Host-isolated `node:sqlite` (`DatabaseSync`) event store (`stateDir/events.sqlite`, `0600` file mode, WAL, foreign keys), pre-delivery `'failed'` persistence with `(owner_id, idempotency_key)` idempotency, transactional backlog cap admission (`admitEvent`), immediate one-shot rate-limit cleanup (`deleteFailedOneShot`), separate delivery lifecycle vs inbox read state, keyset inbox listing, `getInboxStats`, `markAllInboxRead`, and transactional `PRAGMA user_version` (`0 -> 1 -> 2`) migrations. |
 | `src/store/retention.ts` | `sweepExpiredEvents` and `RetentionManager` enforcing 1–365 day retention (30-day default), 5-minute unaccepted one-shot cleanup with in-flight exclusions, explicit-key `'failed'` preservation, and symlink-safe attachment cleanup inside `stateDir/attachments`. |
-| `src/store/types.ts` | Shared TypeScript interfaces for stored events, attachments, backlog admission results, inbox queries/cursors, migration hooks, retention results, and `EventStoreError`. |
-| `src/index.ts` | Public metadata, worker lifecycle/diagnostic, config loader, auth, HTTP ingress, event validation/authorization, conversation target/prompt/re-authorization, delivery/rate-limiter, and event store/retention exports compiled to `dist/`. |
+| `src/store/types.ts` | Shared TypeScript interfaces for stored events, attachments, backlog admission results, inbox queries/cursors/stats, migration hooks, retention results, and `EventStoreError`. |
+
+## Device access protection and real-time inbox API
+
+| Path | Responsibility |
+| --- | --- |
+| `src/inbox/access-guard.ts` | `InboxAccessGuard` restricting inbox listing, detail reading, read-state mutation, attachment access, subscriptions, and conversation handoff to authorized Orca host + paired device + authorized panel/surface contexts with sanitized error codes (`http_token_forbidden`, `wrong_host`, `unauthorized_device`, `revoked_device`, `unauthorized_panel`), plus `isHttpSubmissionRouteAllowed` verifying the HTTP token route boundary. |
+| `src/inbox/inbox-service.ts` | `InboxService` providing guarded keyset-paginated listing (redacting `bodyPreview` for `sensitive: true` rows), `getStats`, non-mutating `getDetail` (stripping host paths), optimistic/idempotent `markRead` / `markUnread`, filtered `markAllRead`, and DTO/delta emission helpers. |
+| `src/inbox/realtime-hub.ts` | `InboxRealtimeHub` managing per-boot `hostEpoch`, monotonic `changeSeq`, bounded delta history, isolated subscriptions with idempotent unsubscribe/dispose, reconnect `sync` with epoch/sequence/version-drift resync snapshots, and pure client convergence helpers (`shouldApplyEventVersion`, `reconcileInboxUpdate`, `reconcileInboxSync`). |
+| `src/inbox/types.ts` | Shared TypeScript interfaces for inbox access contexts, DTOs, queries, deltas, subscription handles, sync responses, and client convergence state. |
+| `src/index.ts` | Public metadata, worker lifecycle/diagnostic, config loader, auth, HTTP ingress, event validation/authorization, conversation target/prompt/re-authorization, delivery/rate-limiter, event store/retention, and inbox access/service/realtime exports compiled to `dist/`. |
 
 ## Build and quality pipeline
 
