@@ -136,6 +136,9 @@ export function toInboxEventDetail(event: StoredEvent): InboxEventDetail {
     mimeType: att.mimeType,
     sizeBytes: att.sizeBytes,
     sha256: att.sha256,
+    ...(att.width !== undefined ? { width: att.width } : {}),
+    ...(att.height !== undefined ? { height: att.height } : {}),
+    ...(att.pageCount !== undefined ? { pageCount: att.pageCount } : {}),
   }));
   return {
     id: event.id,

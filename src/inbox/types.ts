@@ -99,6 +99,9 @@ export interface InboxAttachmentDto {
   readonly mimeType: string;
   readonly sizeBytes: number;
   readonly sha256: string;
+  readonly width?: number;
+  readonly height?: number;
+  readonly pageCount?: number;
 }
 
 export interface InboxEventDetail {
