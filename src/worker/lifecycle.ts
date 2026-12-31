@@ -1,4 +1,5 @@
 import type { AttachmentPreviewService } from '../attachments/preview-service.ts';
+import type { AgentLauncher } from '../conversation/agent-launcher.ts';
 import type { InboxService } from '../inbox/inbox-service.ts';
 import type { InboxRealtimeHub } from '../inbox/realtime-hub.ts';
 import {
@@ -35,6 +36,7 @@ export interface WorkerLifecycleOptions {
   readonly inboxService?: InboxService;
   readonly attachmentPreviewService?: AttachmentPreviewService;
   readonly realtimeHub?: InboxRealtimeHub;
+  readonly agentLauncher?: AgentLauncher;
   readonly onInboxEvent?: (delta: InboxDelta, subscriptionId: string) => void | Promise<void>;
 }
 
@@ -401,6 +403,43 @@ export class WorkerLifecycleManager {
               : {}),
           };
           return realtimeHub.sync(extractContext(record), request);
+        }),
+      );
+    }
+
+    const agentLauncher = this.options.agentLauncher;
+    if (agentLauncher) {
+      this.addSubscription(
+        this.orca.panels.handle('inbox.conversation.preview', (input) => {
+          const record = asPlainRecord(input);
+          const locale = typeof record.locale === 'string' ? record.locale : undefined;
+          return agentLauncher.previewHandoff(
+            extractContext(record),
+            record.eventId as string,
+            locale !== undefined ? { locale } : {},
+          );
+        }),
+      );
+      this.addSubscription(
+        this.orca.panels.handle('inbox.conversation.launch', (input) => {
+          const record = asPlainRecord(input);
+          return agentLauncher.confirmAndLaunch(extractContext(record), {
+            eventId: record.eventId as string,
+            confirmed: record.confirmed === true,
+            shareAttachments: record.shareAttachments === true,
+            ...(typeof record.locale === 'string' ? { locale: record.locale } : {}),
+            replaceLostSession: record.replaceLostSession === true,
+            acknowledgeUncertainRetry: record.acknowledgeUncertainRetry === true,
+          });
+        }),
+      );
+      this.addSubscription(
+        this.orca.panels.handle('inbox.conversation.check', (input) => {
+          const record = asPlainRecord(input);
+          return agentLauncher.reconcileUncertainLaunch(
+            extractContext(record),
+            record.eventId as string,
+          );
         }),
       );
     }

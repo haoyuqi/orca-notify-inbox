@@ -5,11 +5,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { MAX_TAGS, assertSecureDirectory } from '../config/loader.ts';
 import { SEVERITY_VALUES, type ClickBehavior, type Severity } from '../config/types.ts';
 import {
+  CONVERSATION_STATUS_VALUES,
   EventStoreError,
   STORE_SCHEMA_VERSION,
   type AdmitEventOptions,
   type AdmitEventResult,
   type AttachmentMetadata,
+  type ConversationSessionState,
+  type ConversationStatus,
   type ConversationTarget,
   type CreateEventInput,
   type CreateEventResult,
@@ -24,6 +27,7 @@ import {
   type InboxListResult,
   type InboxStats,
   type StoredEvent,
+  type UpdateConversationSessionInput,
 } from './types.ts';
 
 type PreparedStatement = ReturnType<DatabaseSync['prepare']>;
@@ -37,6 +41,7 @@ const DEFAULT_MAX_ONE_SHOT_FAILED_PER_CALLER = 50;
 const DEFAULT_MAX_ONE_SHOT_FAILED_GLOBAL = 200;
 const ONE_SHOT_RETENTION_MS = 5 * 60_000;
 const SEVERITY_SET = new Set<string>(SEVERITY_VALUES);
+const CONVERSATION_STATUS_SET = new Set<string>(CONVERSATION_STATUS_VALUES);
 const CASED_TARGET_CHAR = /[\p{Lowercase}\u0307]/u;
 const NON_ASCII_CASED_TARGET_CHAR = new RegExp('[\\u0080-\\u{10ffff}]', 'u');
 
@@ -304,7 +309,9 @@ export class EventStore {
   private readonly markOpenedUnversionedStmt: PreparedStatement;
   private readonly setInboxUnreadStmt: PreparedStatement;
   private readonly setInboxUnreadVersionedStmt: PreparedStatement;
-  private readonly associateConversationStmt: PreparedStatement;
+  private readonly getConversationSessionStmt: PreparedStatement;
+  private readonly upsertConversationSessionStmt: PreparedStatement;
+  private readonly setEventConversationIdStmt: PreparedStatement;
   private readonly distinctSourcesStmt: PreparedStatement;
   private readonly inboxCountsStmt: PreparedStatement;
   private readonly inboxStatsStmt: PreparedStatement;
@@ -342,6 +349,7 @@ export class EventStore {
       }
 
       this.migrateSchema();
+      this.ensureConversationSessionsTable();
 
       this.insertEventStmt = this.database.prepare(`
         INSERT INTO events (
@@ -399,11 +407,26 @@ export class EventStore {
         WHERE id = ? AND status IN ('accepted', 'opened') AND inbox_version = ?
         RETURNING *
       `);
-      this.associateConversationStmt = this.database.prepare(`
+      this.getConversationSessionStmt = this.database.prepare(`
+        SELECT event_id, conversation_id, active_terminal_id, conversation_status, updated_at
+        FROM conversation_sessions
+        WHERE event_id = ?
+      `);
+      this.upsertConversationSessionStmt = this.database.prepare(`
+        INSERT INTO conversation_sessions (
+          event_id, conversation_id, active_terminal_id, conversation_status, updated_at
+        ) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (event_id) DO UPDATE SET
+          conversation_id = excluded.conversation_id,
+          active_terminal_id = excluded.active_terminal_id,
+          conversation_status = excluded.conversation_status,
+          updated_at = excluded.updated_at
+        RETURNING event_id, conversation_id, active_terminal_id, conversation_status, updated_at
+      `);
+      this.setEventConversationIdStmt = this.database.prepare(`
         UPDATE events
         SET conversation_id = ?
-        WHERE id = ? AND conversation_id IS NULL
-        RETURNING *
+        WHERE id = ?
       `);
       this.distinctSourcesStmt = this.database.prepare(`
         SELECT DISTINCT source
@@ -634,33 +657,125 @@ export class EventStore {
   associateConversation(id: string, conversationId: string): StoredEvent | undefined {
     this.assertOpen();
     const convId = assertNonEmptyString(conversationId, 'conversationId');
-    const existing = this.getById(id);
-    if (!existing) return undefined;
-    if (existing.conversationId !== null) {
-      if (existing.conversationId !== convId) {
-        throw new EventStoreError(
-          'STORE_CONVERSATION_CONFLICT',
-          'Event already has a different associated conversation',
-        );
-      }
-      return existing;
-    }
+    const updated = this.updateConversationSession(id, {
+      conversationId: convId,
+      status: 'active',
+    });
+    if (!updated) return undefined;
+    return this.getById(id);
+  }
 
-    const updated = this.associateConversationStmt.get(convId, id) as
+  /**
+   * Returns persistent session identity, ephemeral active terminal ID, and
+   * conversation launch status for `eventId`.
+   */
+  getConversationSession(eventId: string): ConversationSessionState | undefined {
+    this.assertOpen();
+    const eventRow = this.getByIdStmt.get(eventId) as Record<string, unknown> | undefined;
+    if (!eventRow) return undefined;
+    const sessionRow = this.getConversationSessionStmt.get(eventId) as
       | Record<string, unknown>
       | undefined;
-    if (updated) {
-      return this.toEvent(updated);
+    const eventConvId = (eventRow.conversation_id as string | null) ?? null;
+    if (!sessionRow) {
+      return {
+        eventId,
+        conversationId: eventConvId,
+        activeTerminalId: null,
+        status: eventConvId !== null ? 'resumable' : 'none',
+        updatedAt: (eventRow.created_at as string) ?? new Date().toISOString(),
+      };
     }
+    return this.toConversationSession(sessionRow, eventConvId);
+  }
 
-    const after = this.getById(id);
-    if (after && after.conversationId !== null && after.conversationId !== convId) {
+  /**
+   * Atomically updates persistent `conversation_id`, ephemeral `active_terminal_id`,
+   * and `conversation_status` for an event. Refuses to overwrite an existing
+   * different `conversation_id` unless `allowReplaceConversationId` is `true`.
+   */
+  updateConversationSession(
+    eventId: string,
+    input: UpdateConversationSessionInput,
+  ): ConversationSessionState | undefined {
+    this.assertOpen();
+    if (!CONVERSATION_STATUS_SET.has(input.status)) {
       throw new EventStoreError(
-        'STORE_CONVERSATION_CONFLICT',
-        'Event already has a different associated conversation',
+        'STORE_INVALID_VALUE',
+        `Invalid conversation status "${String(input.status)}"`,
       );
     }
-    return after;
+    const updatedAt = toUtcIso(input.updatedAt, 'updatedAt');
+
+    this.database.exec('BEGIN IMMEDIATE');
+    try {
+      const eventRow = this.getByIdStmt.get(eventId) as Record<string, unknown> | undefined;
+      if (!eventRow) {
+        this.database.exec('COMMIT');
+        return undefined;
+      }
+
+      const existingSession = this.getConversationSessionStmt.get(eventId) as
+        | Record<string, unknown>
+        | undefined;
+      const existingConvId =
+        (eventRow.conversation_id as string | null) ??
+        ((existingSession?.conversation_id as string | null) ?? null);
+      const existingTerminalId =
+        (existingSession?.active_terminal_id as string | null) ?? null;
+
+      let nextConvId: string | null = existingConvId;
+      if (input.conversationId !== undefined) {
+        if (input.conversationId === null) {
+          if (existingConvId !== null && input.allowReplaceConversationId !== true) {
+            throw new EventStoreError(
+              'STORE_CONVERSATION_CONFLICT',
+              'Cannot clear existing associated conversation without explicit replacement',
+            );
+          }
+          nextConvId = null;
+        } else {
+          const requestedConvId = assertNonEmptyString(input.conversationId, 'conversationId');
+          if (
+            existingConvId !== null &&
+            existingConvId !== requestedConvId &&
+            input.allowReplaceConversationId !== true
+          ) {
+            throw new EventStoreError(
+              'STORE_CONVERSATION_CONFLICT',
+              'Event already has a different associated conversation',
+            );
+          }
+          nextConvId = requestedConvId;
+        }
+      }
+
+      let nextTerminalId: string | null = existingTerminalId;
+      if (input.activeTerminalId !== undefined) {
+        nextTerminalId =
+          input.activeTerminalId === null
+            ? null
+            : assertNonEmptyString(input.activeTerminalId, 'activeTerminalId');
+      }
+
+      if (nextConvId !== ((eventRow.conversation_id as string | null) ?? null)) {
+        this.setEventConversationIdStmt.run(nextConvId, eventId);
+      }
+
+      const savedRow = this.upsertConversationSessionStmt.get(
+        eventId,
+        nextConvId,
+        nextTerminalId,
+        input.status,
+        updatedAt,
+      ) as Record<string, unknown>;
+
+      this.database.exec('COMMIT');
+      return this.toConversationSession(savedRow, nextConvId);
+    } catch (error) {
+      this.database.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   getById(id: string): StoredEvent | undefined {
@@ -1013,9 +1128,41 @@ export class EventStore {
     return cached;
   }
 
-  private toEvent(row: Record<string, unknown>): StoredEvent {
+  private toConversationSession(
+    row: Record<string, unknown>,
+    fallbackConversationId: string | null,
+  ): ConversationSessionState {
+    const rawStatus = row.conversation_status;
+    const status: ConversationStatus =
+      typeof rawStatus === 'string' && CONVERSATION_STATUS_SET.has(rawStatus)
+        ? (rawStatus as ConversationStatus)
+        : 'none';
     return {
-      id: row.id as string,
+      eventId: row.event_id as string,
+      conversationId: (row.conversation_id as string | null) ?? fallbackConversationId,
+      activeTerminalId: (row.active_terminal_id as string | null) ?? null,
+      status,
+      updatedAt: row.updated_at as string,
+    };
+  }
+
+  private toEvent(row: Record<string, unknown>): StoredEvent {
+    const eventId = row.id as string;
+    const conversationId = (row.conversation_id as string | null) ?? null;
+    const sessionRow = this.getConversationSessionStmt?.get(eventId) as
+      | Record<string, unknown>
+      | undefined;
+    const rawStatus = sessionRow?.conversation_status;
+    const conversationStatus: ConversationStatus =
+      typeof rawStatus === 'string' && CONVERSATION_STATUS_SET.has(rawStatus)
+        ? (rawStatus as ConversationStatus)
+        : conversationId !== null
+          ? 'resumable'
+          : 'none';
+    const activeTerminalId = (sessionRow?.active_terminal_id as string | null) ?? null;
+
+    return {
+      id: eventId,
       ownerId: row.owner_id as string,
       idempotencyKey: row.idempotency_key as string,
       explicitEventKey: row.explicit_event_key !== 0,
@@ -1028,7 +1175,9 @@ export class EventStore {
       tags: parseStoredTags(row.tags),
       clickBehavior: normalizeClickBehavior(row.click_behavior),
       attachments: parseStoredAttachments(row.attachments),
-      conversationId: (row.conversation_id as string | null) ?? null,
+      conversationId,
+      conversationStatus,
+      activeTerminalId,
       conversationTarget: parseStoredConversationTarget(row.conversation_target),
       conversationPrompt: typeof row.conversation_prompt === 'string' ? row.conversation_prompt : null,
       customPrompt: row.custom_prompt === 1,
@@ -1040,6 +1189,19 @@ export class EventStore {
       inboxVersion: Number(row.inbox_version ?? 0),
       inboxAt: typeof row.inbox_at === 'string' ? row.inbox_at : null,
     };
+  }
+
+  private ensureConversationSessionsTable(): void {
+    this.database.exec(`
+      CREATE TABLE IF NOT EXISTS conversation_sessions (
+        event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+        conversation_id TEXT,
+        active_terminal_id TEXT,
+        conversation_status TEXT NOT NULL DEFAULT 'none'
+          CHECK (conversation_status IN ('none', 'launching', 'active', 'resumable', 'uncertain', 'failed')),
+        updated_at TEXT NOT NULL
+      )
+    `);
   }
 
   private migrateSchema(): void {
