@@ -472,8 +472,96 @@
         padding: 0;
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 8px;
         font-size: 12px;
+      }
+
+      .attachment-card {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 8px 10px;
+        background: var(--bg);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .attachment-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .attachment-info {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+        flex: 1 1 140px;
+      }
+
+      .attachment-name {
+        font-weight: 600;
+        word-break: break-word;
+      }
+
+      .attachment-meta {
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .attachment-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .attachment-preview {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding-top: 4px;
+        border-top: 1px solid var(--border);
+      }
+
+      .attachment-pdf-controls {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .attachment-page-label {
+        font-size: 11px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .attachment-image {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        background: #fff;
+      }
+
+      .attachment-status {
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .attachment-error {
+        font-size: 11px;
+        color: #f87171;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
       }
 
       .footer {
@@ -598,6 +686,17 @@
         var DEFAULT_FILTER = 'unread';
         var SEARCH_DEBOUNCE_MS = 200;
         var SPLIT_BREAKPOINT_PX = 768;
+        var PREVIEW_CACHE_MAX_ENTRIES = 16;
+        var PREVIEW_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+        var ALLOWED_PREVIEW_MIMES = { 'image/png': true, 'image/jpeg': true };
+        var BASE64_SAFE_RE = /^[A-Za-z0-9+/]*={0,2}$/;
+        var AUTH_INVALIDATION_CODES = {
+          unauthorized_device: true,
+          revoked_device: true,
+          wrong_host: true,
+          unauthorized_panel: true,
+          http_token_forbidden: true,
+        };
 
         var host = window.orca && window.orca.host;
         var eventsApi = window.orca && window.orca.events;
@@ -680,11 +779,20 @@
           pendingTarget: null,
           retainedRow: null,
           savedScrollTop: 0,
+          attachmentCardsById: Object.create(null),
+          attachmentOrder: [],
+          attachmentScopeToken: 0,
+          attachmentReqCounter: 0,
+          attachmentInFlight: Object.create(null),
+          previewCache: [],
+          previewCacheByKey: Object.create(null),
+          previewCacheBytes: 0,
         };
 
         var searchTimer = null;
         var eventSub = null;
         var clickSub = null;
+        var hostSub = null;
 
         function unwrapResult(res) {
           return res && typeof res === 'object' && 'output' in res ? res.output : res;
@@ -942,6 +1050,517 @@
           elFilterSource.value = currentValue;
         }
 
+        function estimateBase64Bytes(b64) {
+          var len = b64.length;
+          if (len === 0) return 0;
+          var pad = 0;
+          if (b64.slice(-2) === '==') pad = 2;
+          else if (b64.slice(-1) === '=') pad = 1;
+          return Math.max(0, Math.floor((len * 3) / 4) - pad);
+        }
+
+        function buildSafeDataUrl(mimeType, dataBase64) {
+          if (!ALLOWED_PREVIEW_MIMES[mimeType]) return null;
+          if (
+            typeof dataBase64 !== 'string' ||
+            dataBase64.length === 0 ||
+            dataBase64.length % 4 !== 0 ||
+            !BASE64_SAFE_RE.test(dataBase64)
+          ) {
+            return null;
+          }
+          return 'data:' + mimeType + ';base64,' + dataBase64;
+        }
+
+        function formatBytes(bytes) {
+          if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '0 B';
+          if (bytes < 1024) return bytes + ' B';
+          if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+          return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+        }
+
+        function previewCacheKey(hostId, eventId, attachmentId, pageNumber) {
+          return hostId + '\0' + eventId + '\0' + attachmentId + '\0' + (pageNumber === null ? 'orig' : String(pageNumber));
+        }
+
+        function getPreviewFromCache(key) {
+          var entry = state.previewCacheByKey[key];
+          if (!entry) return null;
+          var idx = state.previewCache.indexOf(entry);
+          if (idx !== -1) {
+            state.previewCache.splice(idx, 1);
+            state.previewCache.push(entry);
+          }
+          return entry;
+        }
+
+        function putPreviewInCache(entry) {
+          if (entry.byteSize > PREVIEW_CACHE_MAX_BYTES) return;
+          var existing = state.previewCacheByKey[entry.key];
+          if (existing) {
+            state.previewCacheBytes -= existing.byteSize;
+            var oldIdx = state.previewCache.indexOf(existing);
+            if (oldIdx !== -1) state.previewCache.splice(oldIdx, 1);
+          }
+          state.previewCacheByKey[entry.key] = entry;
+          state.previewCache.push(entry);
+          state.previewCacheBytes += entry.byteSize;
+          while (
+            state.previewCache.length > PREVIEW_CACHE_MAX_ENTRIES ||
+            state.previewCacheBytes > PREVIEW_CACHE_MAX_BYTES
+          ) {
+            var oldest = state.previewCache.shift();
+            if (!oldest) break;
+            delete state.previewCacheByKey[oldest.key];
+            state.previewCacheBytes -= oldest.byteSize;
+          }
+        }
+
+        function clearAllPreviewCache() {
+          state.previewCache = [];
+          state.previewCacheByKey = Object.create(null);
+          state.previewCacheBytes = 0;
+        }
+
+        function evictPreviewCacheForEvent(eventId) {
+          var next = [];
+          var bytes = 0;
+          for (var i = 0; i < state.previewCache.length; i += 1) {
+            var entry = state.previewCache[i];
+            if (entry.eventId === eventId) {
+              delete state.previewCacheByKey[entry.key];
+            } else {
+              next.push(entry);
+              bytes += entry.byteSize;
+            }
+          }
+          state.previewCache = next;
+          state.previewCacheBytes = bytes;
+        }
+
+        function resetAttachmentCards(eventId, attachments) {
+          state.attachmentScopeToken += 1;
+          state.attachmentInFlight = Object.create(null);
+          state.attachmentCardsById = Object.create(null);
+          state.attachmentOrder = [];
+          if (!eventId || !Array.isArray(attachments)) return;
+          attachments.forEach(function (att) {
+            if (!att || typeof att.id !== 'string') return;
+            var kind =
+              att.mimeType === 'image/png' || att.mimeType === 'image/jpeg'
+                ? 'image'
+                : att.mimeType === 'application/pdf'
+                  ? 'pdf'
+                  : 'unsupported';
+            state.attachmentCardsById[att.id] = {
+              eventId: eventId,
+              attachmentId: att.id,
+              filename: att.filename || att.id,
+              mimeType: att.mimeType || 'application/octet-stream',
+              sizeBytes: att.sizeBytes || 0,
+              width: typeof att.width === 'number' ? att.width : null,
+              height: typeof att.height === 'number' ? att.height : null,
+              pageCount: typeof att.pageCount === 'number' ? att.pageCount : null,
+              kind: kind,
+              expanded: false,
+              status: 'idle',
+              currentPage: 1,
+              dataUrl: null,
+              errorCode: null,
+              error: null,
+            };
+            state.attachmentOrder.push(att.id);
+          });
+        }
+
+        function invalidateAttachmentsOnAuthError(code, message) {
+          state.attachmentScopeToken += 1;
+          state.attachmentInFlight = Object.create(null);
+          clearAllPreviewCache();
+          state.attachmentOrder.forEach(function (id) {
+            var card = state.attachmentCardsById[id];
+            if (!card) return;
+            card.expanded = false;
+            card.dataUrl = null;
+            if (card.status === 'loading' || card.status === 'loaded') {
+              card.status = 'error';
+            }
+            card.errorCode = code;
+            card.error = message;
+          });
+        }
+
+        function loadImageAttachmentPreview(attachmentId) {
+          var card = state.attachmentCardsById[attachmentId];
+          if (!card || card.kind !== 'image') return Promise.resolve();
+          var hostId = state.activeHostId;
+          var eventId = card.eventId;
+          var cacheKey = previewCacheKey(hostId, eventId, attachmentId, null);
+          var cached = getPreviewFromCache(cacheKey);
+          if (cached) {
+            delete state.attachmentInFlight[attachmentId];
+            card.expanded = true;
+            card.status = 'loaded';
+            card.dataUrl = cached.dataUrl;
+            card.errorCode = null;
+            card.error = null;
+            renderDetail();
+            return Promise.resolve();
+          }
+
+          var scopeToken = state.attachmentScopeToken;
+          var reqToken = ++state.attachmentReqCounter;
+          state.attachmentInFlight[attachmentId] = reqToken;
+          card.expanded = true;
+          card.status = 'loading';
+          card.errorCode = null;
+          card.error = null;
+          renderDetail();
+
+          return callPlugin('inbox.attachment.image', {
+            eventId: eventId,
+            attachmentId: attachmentId,
+          })
+            .then(function (preview) {
+              if (
+                scopeToken !== state.attachmentScopeToken ||
+                state.attachmentInFlight[attachmentId] !== reqToken
+              ) {
+                return;
+              }
+              delete state.attachmentInFlight[attachmentId];
+              var safeUrl = preview && buildSafeDataUrl(preview.mimeType, preview.dataBase64);
+              if (!safeUrl) {
+                card.status = 'error';
+                card.dataUrl = null;
+                card.errorCode = 'invalid_preview_payload';
+                card.error = 'Received an invalid image preview.';
+                renderDetail();
+                return;
+              }
+              var byteSize = Math.max(preview.sizeBytes || 0, estimateBase64Bytes(preview.dataBase64));
+              putPreviewInCache({
+                key: cacheKey,
+                hostId: hostId,
+                eventId: eventId,
+                attachmentId: attachmentId,
+                pageNumber: null,
+                dataUrl: safeUrl,
+                width: typeof preview.width === 'number' ? preview.width : null,
+                height: typeof preview.height === 'number' ? preview.height : null,
+                pageCount: null,
+                byteSize: byteSize,
+              });
+              card.status = 'loaded';
+              card.dataUrl = safeUrl;
+              if (typeof preview.width === 'number') card.width = preview.width;
+              if (typeof preview.height === 'number') card.height = preview.height;
+              card.errorCode = null;
+              card.error = null;
+              renderDetail();
+            })
+            .catch(function (err) {
+              if (
+                scopeToken !== state.attachmentScopeToken ||
+                state.attachmentInFlight[attachmentId] !== reqToken
+              ) {
+                return;
+              }
+              delete state.attachmentInFlight[attachmentId];
+              var classified = classifyDetailError(err);
+              if (AUTH_INVALIDATION_CODES[classified.code]) {
+                invalidateAttachmentsOnAuthError(classified.code, classified.message);
+                renderDetail();
+                return;
+              }
+              if (classified.code === 'not_found') {
+                evictPreviewCacheForEvent(eventId);
+              }
+              card.status = 'error';
+              card.dataUrl = null;
+              card.errorCode = classified.code;
+              card.error = classified.message || 'Unable to load attachment preview.';
+              renderDetail();
+            });
+        }
+
+        function loadPdfPageAttachmentPreview(attachmentId, pageNumber) {
+          var card = state.attachmentCardsById[attachmentId];
+          if (!card || card.kind !== 'pdf') return Promise.resolve();
+          if (
+            !Number.isInteger(pageNumber) ||
+            pageNumber < 1 ||
+            (card.pageCount !== null && pageNumber > card.pageCount)
+          ) {
+            return Promise.resolve();
+          }
+          var hostId = state.activeHostId;
+          var eventId = card.eventId;
+          var cacheKey = previewCacheKey(hostId, eventId, attachmentId, pageNumber);
+          var cached = getPreviewFromCache(cacheKey);
+          if (cached) {
+            delete state.attachmentInFlight[attachmentId];
+            card.expanded = true;
+            card.currentPage = pageNumber;
+            if (typeof cached.pageCount === 'number') card.pageCount = cached.pageCount;
+            card.status = 'loaded';
+            card.dataUrl = cached.dataUrl;
+            card.errorCode = null;
+            card.error = null;
+            renderDetail();
+            return Promise.resolve();
+          }
+
+          var scopeToken = state.attachmentScopeToken;
+          var reqToken = ++state.attachmentReqCounter;
+          state.attachmentInFlight[attachmentId] = reqToken;
+          card.expanded = true;
+          card.currentPage = pageNumber;
+          card.status = 'loading';
+          card.dataUrl = null;
+          card.errorCode = null;
+          card.error = null;
+          renderDetail();
+
+          return callPlugin('inbox.attachment.pdfPage', {
+            eventId: eventId,
+            attachmentId: attachmentId,
+            pageNumber: pageNumber,
+            options: { requestKey: eventId + ':' + attachmentId },
+          })
+            .then(function (preview) {
+              if (
+                scopeToken !== state.attachmentScopeToken ||
+                state.attachmentInFlight[attachmentId] !== reqToken
+              ) {
+                return;
+              }
+              delete state.attachmentInFlight[attachmentId];
+              var safeUrl = preview && buildSafeDataUrl(preview.mimeType, preview.dataBase64);
+              if (!safeUrl) {
+                card.status = 'error';
+                card.dataUrl = null;
+                card.errorCode = 'invalid_preview_payload';
+                card.error = 'Received an invalid PDF page preview.';
+                renderDetail();
+                return;
+              }
+              var byteSize = estimateBase64Bytes(preview.dataBase64);
+              putPreviewInCache({
+                key: cacheKey,
+                hostId: hostId,
+                eventId: eventId,
+                attachmentId: attachmentId,
+                pageNumber: preview.pageNumber,
+                dataUrl: safeUrl,
+                width: typeof preview.width === 'number' ? preview.width : null,
+                height: typeof preview.height === 'number' ? preview.height : null,
+                pageCount: typeof preview.pageCount === 'number' ? preview.pageCount : null,
+                byteSize: byteSize,
+              });
+              card.status = 'loaded';
+              card.currentPage = preview.pageNumber;
+              card.pageCount = preview.pageCount;
+              card.dataUrl = safeUrl;
+              card.errorCode = null;
+              card.error = null;
+              renderDetail();
+            })
+            .catch(function (err) {
+              if (
+                scopeToken !== state.attachmentScopeToken ||
+                state.attachmentInFlight[attachmentId] !== reqToken
+              ) {
+                return;
+              }
+              delete state.attachmentInFlight[attachmentId];
+              var classified = classifyDetailError(err);
+              if (AUTH_INVALIDATION_CODES[classified.code]) {
+                invalidateAttachmentsOnAuthError(classified.code, classified.message);
+                renderDetail();
+                return;
+              }
+              if (classified.code === 'not_found') {
+                evictPreviewCacheForEvent(eventId);
+              }
+              card.status = 'error';
+              card.dataUrl = null;
+              card.errorCode = classified.code;
+              card.error = classified.message || 'Unable to render PDF page preview.';
+              renderDetail();
+            });
+        }
+
+        function renderAttachmentCards() {
+          clearChildren(elDetailAttachments);
+          elDetailAttachmentsWrap.classList.toggle('hidden', state.attachmentOrder.length === 0);
+          state.attachmentOrder.forEach(function (attId) {
+            var card = state.attachmentCardsById[attId];
+            if (!card) return;
+            var li = document.createElement('li');
+            li.className = 'attachment-card';
+            li.setAttribute('data-attachment-id', card.attachmentId);
+
+            var header = document.createElement('div');
+            header.className = 'attachment-header';
+
+            var info = document.createElement('div');
+            info.className = 'attachment-info';
+
+            var nameEl = document.createElement('div');
+            nameEl.className = 'attachment-name';
+            nameEl.textContent = card.filename;
+            info.appendChild(nameEl);
+
+            var metaParts = [card.mimeType, formatBytes(card.sizeBytes)];
+            if (card.kind === 'image' && card.width !== null && card.height !== null) {
+              metaParts.push(card.width + ' × ' + card.height);
+            } else if (card.kind === 'pdf' && card.pageCount !== null) {
+              metaParts.push(card.pageCount + (card.pageCount === 1 ? ' page' : ' pages'));
+            }
+            var metaEl = document.createElement('div');
+            metaEl.className = 'attachment-meta';
+            metaEl.textContent = metaParts.join(' · ');
+            info.appendChild(metaEl);
+
+            header.appendChild(info);
+
+            var actions = document.createElement('div');
+            actions.className = 'attachment-actions';
+
+            if (card.kind === 'image') {
+              var imgToggleBtn = document.createElement('button');
+              imgToggleBtn.type = 'button';
+              imgToggleBtn.className = 'btn';
+              if (card.expanded && card.status === 'loaded') {
+                imgToggleBtn.textContent = 'Hide Preview';
+                imgToggleBtn.addEventListener('click', function () {
+                  delete state.attachmentInFlight[card.attachmentId];
+                  card.expanded = false;
+                  renderDetail();
+                });
+              } else {
+                imgToggleBtn.textContent = card.status === 'error' ? 'Retry' : 'Preview';
+                imgToggleBtn.disabled = card.status === 'loading';
+                imgToggleBtn.addEventListener('click', function () {
+                  void loadImageAttachmentPreview(card.attachmentId);
+                });
+              }
+              actions.appendChild(imgToggleBtn);
+            } else if (card.kind === 'pdf') {
+              var pdfToggleBtn = document.createElement('button');
+              pdfToggleBtn.type = 'button';
+              pdfToggleBtn.className = 'btn';
+              pdfToggleBtn.textContent = card.expanded ? 'Collapse PDF' : 'Expand PDF';
+              pdfToggleBtn.addEventListener('click', function () {
+                if (card.expanded) {
+                  delete state.attachmentInFlight[card.attachmentId];
+                  card.expanded = false;
+                  renderDetail();
+                } else {
+                  void loadPdfPageAttachmentPreview(card.attachmentId, card.currentPage);
+                }
+              });
+              actions.appendChild(pdfToggleBtn);
+            }
+
+            header.appendChild(actions);
+            li.appendChild(header);
+
+            if (card.expanded && (card.kind === 'image' || card.kind === 'pdf')) {
+              var previewWrap = document.createElement('div');
+              previewWrap.className = 'attachment-preview';
+
+              if (card.kind === 'pdf') {
+                var controls = document.createElement('div');
+                controls.className = 'attachment-pdf-controls';
+
+                var pageLabel = document.createElement('span');
+                pageLabel.className = 'attachment-page-label';
+                pageLabel.textContent =
+                  'Page ' + card.currentPage + ' / ' + (card.pageCount !== null ? card.pageCount : '?');
+                controls.appendChild(pageLabel);
+
+                var navGroup = document.createElement('div');
+                navGroup.className = 'attachment-actions';
+
+                var prevBtn = document.createElement('button');
+                prevBtn.type = 'button';
+                prevBtn.className = 'btn';
+                prevBtn.textContent = 'Prev';
+                prevBtn.disabled = card.currentPage <= 1 || card.status === 'loading';
+                prevBtn.addEventListener('click', function () {
+                  if (card.currentPage > 1) {
+                    void loadPdfPageAttachmentPreview(card.attachmentId, card.currentPage - 1);
+                  }
+                });
+
+                var nextBtn = document.createElement('button');
+                nextBtn.type = 'button';
+                nextBtn.className = 'btn';
+                nextBtn.textContent = 'Next';
+                nextBtn.disabled =
+                  (card.pageCount !== null && card.currentPage >= card.pageCount) ||
+                  card.status === 'loading';
+                nextBtn.addEventListener('click', function () {
+                  if (card.pageCount === null || card.currentPage < card.pageCount) {
+                    void loadPdfPageAttachmentPreview(card.attachmentId, card.currentPage + 1);
+                  }
+                });
+
+                navGroup.appendChild(prevBtn);
+                navGroup.appendChild(nextBtn);
+                controls.appendChild(navGroup);
+                previewWrap.appendChild(controls);
+              }
+
+              if (card.status === 'loading') {
+                var loadingEl = document.createElement('div');
+                loadingEl.className = 'attachment-status';
+                loadingEl.textContent =
+                  card.kind === 'pdf'
+                    ? 'Rendering page ' + card.currentPage + '…'
+                    : 'Loading preview…';
+                previewWrap.appendChild(loadingEl);
+              } else if (card.status === 'error') {
+                var errWrap = document.createElement('div');
+                errWrap.className = 'attachment-error';
+                var errMsg = document.createElement('span');
+                errMsg.textContent = card.error || 'Unable to load attachment preview.';
+                errWrap.appendChild(errMsg);
+                var retryBtn = document.createElement('button');
+                retryBtn.type = 'button';
+                retryBtn.className = 'btn';
+                retryBtn.textContent = 'Retry';
+                retryBtn.addEventListener('click', function () {
+                  if (card.kind === 'pdf') {
+                    void loadPdfPageAttachmentPreview(card.attachmentId, card.currentPage);
+                  } else {
+                    void loadImageAttachmentPreview(card.attachmentId);
+                  }
+                });
+                errWrap.appendChild(retryBtn);
+                previewWrap.appendChild(errWrap);
+              } else if (card.status === 'loaded' && card.dataUrl) {
+                var img = document.createElement('img');
+                img.className = 'attachment-image';
+                img.setAttribute('src', card.dataUrl);
+                img.setAttribute(
+                  'alt',
+                  card.kind === 'pdf'
+                    ? card.filename + ' page ' + card.currentPage
+                    : card.filename,
+                );
+                previewWrap.appendChild(img);
+              }
+
+              li.appendChild(previewWrap);
+            }
+
+            elDetailAttachments.appendChild(li);
+          });
+        }
+
         function renderDetail() {
           elLayout.classList.toggle('mode-split', state.viewportMode === 'split');
           elLayout.classList.toggle('mode-narrow', state.viewportMode === 'narrow');
@@ -1011,14 +1630,7 @@
 
           elDetailBody.textContent = detail.body || '';
 
-          clearChildren(elDetailAttachments);
-          var atts = Array.isArray(detail.attachments) ? detail.attachments : [];
-          elDetailAttachmentsWrap.classList.toggle('hidden', atts.length === 0);
-          atts.forEach(function (att) {
-            var li = document.createElement('li');
-            li.textContent = att.filename + ' (' + att.mimeType + ', ' + att.sizeBytes + ' bytes)';
-            elDetailAttachments.appendChild(li);
-          });
+          renderAttachmentCards();
         }
 
         function render() {
@@ -1230,6 +1842,7 @@
           if (state.selectedEventId !== eventId) {
             clearRetainedRow();
             state.detail = null;
+            resetAttachmentCards(null, []);
           }
           state.activeView = 'detail';
           state.selectedEventId = eventId;
@@ -1243,6 +1856,7 @@
             .then(function (detail) {
               if (token !== state.detailRequestToken) return;
               state.detail = detail;
+              resetAttachmentCards(detail ? detail.id : null, detail ? detail.attachments : []);
               state.detailLoading = false;
               state.detailErrorCode = null;
               state.detailError = null;
@@ -1271,6 +1885,9 @@
             .catch(function (err) {
               if (token !== state.detailRequestToken) return;
               var classified = classifyDetailError(err);
+              if (AUTH_INVALIDATION_CODES[classified.code]) {
+                invalidateAttachmentsOnAuthError(classified.code, classified.message);
+              }
               state.detailLoading = false;
               state.detail = null;
               state.detailErrorCode = classified.code;
@@ -1497,6 +2114,7 @@
           }
 
           if (delta.type === 'event_deleted') {
+            evictPreviewCacheForEvent(delta.eventId);
             var prevDel = state.deletedVersions[delta.eventId];
             state.deletedVersions[delta.eventId] =
               prevDel !== undefined ? Math.max(prevDel, delta.inboxVersion) : delta.inboxVersion;
@@ -1510,6 +2128,7 @@
             }
             if (state.detail && state.detail.id === delta.eventId) {
               state.detail = null;
+              resetAttachmentCards(null, []);
               state.detailErrorCode = 'not_found';
               state.detailError = 'This notification has expired or is no longer available.';
             }
@@ -1582,6 +2201,18 @@
           clickSub = eventsApi.on('inbox.notificationClick', function (target) {
             void handleNotificationClick(target);
           });
+          hostSub = eventsApi.on('inbox.hostChanged', function (payload) {
+            var nextHostId = payload && typeof payload.hostId === 'string' ? payload.hostId : '';
+            if (nextHostId && nextHostId !== state.activeHostId) {
+              state.activeHostId = nextHostId;
+              clearAllPreviewCache();
+              resetAttachmentCards(null, []);
+              state.detail = null;
+              state.selectedEventId = null;
+              render();
+              void loadInitial();
+            }
+          });
           callPlugin('inbox.subscribe', {})
             .then(function (sub) {
               if (sub && sub.subscriptionId) {
@@ -1606,6 +2237,12 @@
             clickSub.dispose();
             clickSub = null;
           }
+          if (hostSub && typeof hostSub.dispose === 'function') {
+            hostSub.dispose();
+            hostSub = null;
+          }
+          state.attachmentScopeToken += 1;
+          state.attachmentInFlight = Object.create(null);
           if (state.subscriptionId) {
             var id = state.subscriptionId;
             state.subscriptionId = null;

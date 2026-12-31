@@ -240,6 +240,15 @@ export {
   validateImageInWorker,
 } from './attachments/image-validator.ts';
 export { PdfPageRenderer } from './attachments/pdf-renderer.ts';
+export {
+  AttachmentPreviewError,
+  AttachmentPreviewService,
+  type AttachmentPreviewErrorCode,
+  type AttachmentPreviewServiceOptions,
+  type ImageAttachmentPreview,
+  type PdfPagePreview,
+  type PdfPagePreviewOptions,
+} from './attachments/preview-service.ts';
 export { resolvePdfWorkerUrl, validatePdfInWorker } from './attachments/pdf-validator.ts';
 export {
   AttachmentStoreError,
@@ -360,6 +369,18 @@ export {
   InboxAccessGuard,
   isHttpSubmissionRouteAllowed,
 } from './inbox/access-guard.ts';
+export {
+  AttachmentPreviewController,
+  DEFAULT_PREVIEW_CACHE_MAX_BYTES,
+  DEFAULT_PREVIEW_CACHE_MAX_ENTRIES,
+  type AttachmentCardState,
+  type AttachmentPreviewClient,
+  type AttachmentPreviewControllerOptions,
+  type AttachmentPreviewControllerState,
+  type AttachmentPreviewKind,
+  type AttachmentPreviewStatus,
+  type PreviewCacheStats,
+} from './inbox/attachment-preview-controller.ts';
 export {
   DEFAULT_SPLIT_BREAKPOINT_PX,
   InboxDetailController,

@@ -64,6 +64,8 @@
 - Persist validated raw files strictly inside `stateDir/attachments/<eventId>/<attachmentId>.<ext>` (`png`, `jpg`, `pdf`) using UUIDs and MIME-derived extensions with `0700` directories, `0600` files, `O_NOFOLLOW` symlink rejection, and atomic temp-file + rename writes.
 - Decode, validate, and clean up attachments so invalid/malformed/spoofed/oversized payloads never consume delivery rate-limit quota and failed writes, capacity rejections, or rate-limited one-shot events leave zero orphan files on disk.
 - Keep attachment metadata, raw bytes, and filesystem paths out of `GET /v1/notifications/<uuid>`; expose raw reads only through `AttachmentStore.readAttachment(eventId, attachmentId)`.
+- Serve cross-client image and PDF previews exclusively through `AttachmentPreviewService` guarded by `InboxAccessGuard` (`action: 'attachment.read'`, rejecting HTTP tokens, unpaired/revoked devices, wrong hosts, and unauthorized panels with `403`), returning sanitized DTOs with zero host paths and cancelling superseded in-flight PDF renders via per-caller/attachment `requestKey` and `dispose()`.
+- Keep PDF attachment cards collapsed by default in `AttachmentPreviewController` and `panel/index.html` so merely opening event detail never triggers PDF rendering; enforce strict `1..pageCount` page bounds, cancel/ignore stale out-of-order responses, validate preview `data:` URLs strictly to `image/png` or `image/jpeg` canonical base64 (zero `innerHTML`), cap the in-memory preview cache (`16` entries / `16 MiB` LRU), and immediately invalidate cached previews on host switch, access revocation / `403` auth failures, and event deletion.
 
 ## Delivery quotas, idempotency, and status queries
 

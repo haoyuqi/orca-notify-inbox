@@ -1,3 +1,4 @@
+import type { AttachmentPreviewService } from '../attachments/preview-service.ts';
 import type { InboxService } from '../inbox/inbox-service.ts';
 import type { InboxRealtimeHub } from '../inbox/realtime-hub.ts';
 import {
@@ -32,6 +33,7 @@ export interface WorkerLifecycleOptions {
   readonly heartbeatIntervalMs?: number;
   readonly createListener?: () => ManagedListener | Promise<ManagedListener | null> | null;
   readonly inboxService?: InboxService;
+  readonly attachmentPreviewService?: AttachmentPreviewService;
   readonly realtimeHub?: InboxRealtimeHub;
   readonly onInboxEvent?: (delta: InboxDelta, subscriptionId: string) => void | Promise<void>;
 }
@@ -192,6 +194,14 @@ export class WorkerLifecycleManager {
     this.subscriptions.clear();
     this.realtimeSubscriptions.clear();
 
+    if (this.options.attachmentPreviewService) {
+      try {
+        this.options.attachmentPreviewService.dispose();
+      } catch (err) {
+        subErrors.push(err);
+      }
+    }
+
     if (this.options.realtimeHub) {
       try {
         this.options.realtimeHub.dispose();
@@ -304,6 +314,38 @@ export class WorkerLifecycleManager {
           const filter =
             record.filter !== undefined ? (asPlainRecord(record.filter) as InboxMarkAllReadFilter) : {};
           return inboxService.markAllRead(extractContext(record), filter);
+        }),
+      );
+    }
+
+    const attachmentPreviewService = this.options.attachmentPreviewService;
+    if (attachmentPreviewService) {
+      this.addSubscription(
+        this.orca.panels.handle('inbox.attachment.image', (input) => {
+          const record = asPlainRecord(input);
+          return attachmentPreviewService.getImagePreview(
+            extractContext(record),
+            record.eventId as string,
+            record.attachmentId as string,
+          );
+        }),
+      );
+      this.addSubscription(
+        this.orca.panels.handle('inbox.attachment.pdfPage', (input) => {
+          const record = asPlainRecord(input);
+          const options = record.options !== undefined ? asPlainRecord(record.options) : {};
+          return attachmentPreviewService.getPdfPagePreview(
+            extractContext(record),
+            record.eventId as string,
+            record.attachmentId as string,
+            record.pageNumber as number,
+            {
+              ...(typeof options.requestKey === 'string' ? { requestKey: options.requestKey } : {}),
+              ...(typeof options.maxWidth === 'number' ? { maxWidth: options.maxWidth } : {}),
+              ...(typeof options.maxHeight === 'number' ? { maxHeight: options.maxHeight } : {}),
+              ...(typeof options.timeoutMs === 'number' ? { timeoutMs: options.timeoutMs } : {}),
+            },
+          );
         }),
       );
     }
