@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 680" width="1120" height="680" role="img" aria-labelledby="title desc">
+  <title id="title">Orca Notify Inbox — Attachments &amp; PDF Preview (Dark Theme)</title>
+  <desc id="desc">Synthetic screenshot of the Orca Notify Inbox detail view in dark mode showing an on-demand PNG image preview and a collapsed-by-default PDF attachment expanded to a bounded RGB PNG page preview.</desc>
+  <defs>
+    <style>
+      .font { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <!-- Dark Window Frame -->
+  <rect x="0" y="0" width="1120" height="680" rx="14" fill="#0f172a" stroke="#1e293b" stroke-width="2"/>
+
+  <!-- Top Bar -->
+  <rect x="1" y="1" width="1118" height="54" rx="13" fill="#111c33"/>
+  <line x1="0" y1="55" x2="1120" y2="55" stroke="#1e293b" stroke-width="1"/>
+  <text x="28" y="33" class="font" font-size="16" font-weight="700" fill="#f8fafc">Notify Inbox · Detail &amp; Attachments</text>
+  <rect x="936" y="14" width="160" height="28" rx="7" fill="#1e293b" stroke="#334155"/>
+  <text x="1016" y="32" text-anchor="middle" class="font" font-size="12" font-weight="600" fill="#93c5fd">Theme: Dark · Host OK</text>
+
+  <!-- Event Header -->
+  <text x="36" y="96" class="font" font-size="20" font-weight="700" fill="#f8fafc">Latency regression &amp; quarterly audit report</text>
+  <rect x="466" y="78" width="66" height="22" rx="6" fill="#7f1d1d"/>
+  <text x="499" y="93" text-anchor="middle" class="font" font-size="11" font-weight="700" fill="#fecaca">error</text>
+  <text x="36" y="120" class="mono" font-size="12" fill="#94a3b8">source: perf-monitor · 2026-01-15T11:05:00Z · 2 validated attachments (host-local 0600)</text>
+
+  <!-- Left Card: Image Attachment Preview -->
+  <rect x="36" y="146" width="510" height="498" rx="12" fill="#132038" stroke="#26354f" stroke-width="1.5"/>
+  <text x="58" y="178" class="font" font-size="14" font-weight="700" fill="#f1f5f9">p99-latency-chart.png</text>
+  <text x="58" y="198" class="mono" font-size="11.5" fill="#94a3b8">image/png · 1280×720 · 142 KiB · Loaded on demand</text>
+
+  <!-- Synthetic Chart Image Preview -->
+  <rect x="58" y="216" width="466" height="340" rx="8" fill="#0b1324" stroke="#334155"/>
+  <text x="76" y="244" class="font" font-size="12" font-weight="600" fill="#cbd5e1">API p99 Latency (ms) — Last 60m</text>
+  <!-- Grid Lines -->
+  <line x1="80" y1="280" x2="500" y2="280" stroke="#1e293b" stroke-dasharray="4 4"/>
+  <line x1="80" y1="340" x2="500" y2="340" stroke="#1e293b" stroke-dasharray="4 4"/>
+  <line x1="80" y1="400" x2="500" y2="400" stroke="#1e293b" stroke-dasharray="4 4"/>
+  <line x1="80" y1="460" x2="500" y2="460" stroke="#334155"/>
+  <!-- Threshold Line -->
+  <line x1="80" y1="310" x2="500" y2="310" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="414" y="302" class="mono" font-size="10.5" fill="#fca5a5">SLA 250ms</text>
+  <!-- Chart Polyline -->
+  <polyline fill="none" stroke="#38bdf8" stroke-width="3" points="86,435 130,428 175,432 220,418 265,405 310,360 355,272 400,285 445,296 492,315"/>
+  <circle cx="355" cy="272" r="5" fill="#f87171"/>
+  <text x="366" y="274" class="mono" font-size="11" fill="#fecaca">342ms peak</text>
+  <text x="86" y="486" class="mono" font-size="10.5" fill="#64748b">10:05</text>
+  <text x="275" y="486" class="mono" font-size="10.5" fill="#64748b">10:35</text>
+  <text x="464" y="486" class="mono" font-size="10.5" fill="#64748b">11:05</text>
+
+  <rect x="58" y="576" width="466" height="44" rx="8" fill="#0f172a" stroke="#1e293b"/>
+  <text x="74" y="603" class="font" font-size="12" fill="#94a3b8">Validated in isolated worker thread · LRU preview cache (max 16 entries / 16 MiB)</text>
+
+  <!-- Right Card: On-Demand PDF Page Preview -->
+  <rect x="574" y="146" width="510" height="498" rx="12" fill="#132038" stroke="#26354f" stroke-width="1.5"/>
+  <text x="596" y="178" class="font" font-size="14" font-weight="700" fill="#f1f5f9">audit-summary.pdf</text>
+  <rect x="942" y="160" width="120" height="24" rx="6" fill="#1e3a5f"/>
+  <text x="1002" y="176" text-anchor="middle" class="font" font-size="11" font-weight="600" fill="#93c5fd">Collapsed by default</text>
+  <text x="596" y="198" class="mono" font-size="11.5" fill="#94a3b8">application/pdf · 4 pages · 618 KiB · Safe RGB PNG render</text>
+
+  <!-- PDF Pagination Controls -->
+  <rect x="596" y="216" width="74" height="30" rx="6" fill="#1e293b" stroke="#334155"/>
+  <text x="633" y="235" text-anchor="middle" class="font" font-size="12" fill="#64748b">◀ Prev</text>
+  <text x="726" y="235" text-anchor="middle" class="mono" font-size="12.5" font-weight="600" fill="#e2e8f0">Page 1 / 4</text>
+  <rect x="780" y="216" width="74" height="30" rx="6" fill="#2563eb"/>
+  <text x="817" y="235" text-anchor="middle" class="font" font-size="12" font-weight="600" fill="#ffffff">Next ▶</text>
+  <rect x="974" y="216" width="88" height="30" rx="6" fill="#1e293b" stroke="#334155"/>
+  <text x="1018" y="235" text-anchor="middle" class="font" font-size="12" fill="#cbd5e1">Collapse</text>
+
+  <!-- Rendered PDF Page Preview -->
+  <rect x="596" y="260" width="466" height="296" rx="8" fill="#f8fafc" stroke="#475569"/>
+  <text x="620" y="294" class="font" font-size="15" font-weight="700" fill="#0f172a">Quarterly Service Reliability Audit</text>
+  <line x1="620" y1="308" x2="1038" y2="308" stroke="#cbd5e1"/>
+  <text x="620" y="334" class="font" font-size="12" fill="#334155">1. Latency budget exceeded on checkout-worker during peak window.</text>
+  <text x="620" y="358" class="font" font-size="12" fill="#334155">2. Queue depth remained within 40% of configured admission cap.</text>
+  <text x="620" y="382" class="font" font-size="12" fill="#334155">3. Recommended action: inspect connection pool saturation metrics.</text>
+  <rect x="620" y="406" width="418" height="104" rx="6" fill="#e2e8f0"/>
+  <text x="636" y="432" class="mono" font-size="11.5" fill="#1e293b">metric            target    observed   status</text>
+  <text x="636" y="454" class="mono" font-size="11.5" fill="#334155">p95_latency_ms    180       164        PASS</text>
+  <text x="636" y="476" class="mono" font-size="11.5" fill="#b91c1c">p99_latency_ms    250       342        WARN</text>
+  <text x="636" y="498" class="mono" font-size="11.5" fill="#334155">error_rate_pct    0.50      0.12       PASS</text>
+
+  <rect x="596" y="576" width="466" height="44" rx="8" fill="#0f172a" stroke="#1e293b"/>
+  <text x="612" y="603" class="font" font-size="12" fill="#94a3b8">Scripts, active actions, embedded files &amp; encryption rejected before storage.</text>
+</svg>
