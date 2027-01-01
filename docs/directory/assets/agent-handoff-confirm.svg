@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 600" width="920" height="600" role="img" aria-labelledby="title desc">
+  <title id="title">Orca Notify Inbox — Agent Handoff Confirmation Dialog</title>
+  <desc id="desc">Synthetic screenshot of the Agent investigation confirmation dialog displaying target project, provider and model, default-off attachment sharing toggle, and explicit cancel and confirm buttons.</desc>
+  <defs>
+    <style>
+      .font { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <!-- Dimmed Backdrop -->
+  <rect x="0" y="0" width="920" height="600" rx="14" fill="#1e293b"/>
+
+  <!-- Modal Card -->
+  <rect x="110" y="44" width="700" height="512" rx="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+
+  <!-- Modal Header -->
+  <text x="146" y="92" class="font" font-size="20" font-weight="700" fill="#0f172a">Confirm Agent Investigation</text>
+  <text x="146" y="116" class="font" font-size="13" fill="#475569">Event content is sent to the selected model provider only after you confirm below.</text>
+  <line x1="146" y1="134" x2="774" y2="134" stroke="#e2e8f0" stroke-width="1"/>
+
+  <!-- Event Summary Box -->
+  <rect x="146" y="152" width="628" height="66" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="164" y="177" class="font" font-size="13.5" font-weight="700" fill="#0f172a">Nightly integration suite failed</text>
+  <text x="164" y="200" class="mono" font-size="12" fill="#64748b">source: ci-bot · severity: critical · wrapped as untrusted external event</text>
+
+  <!-- Resolved Target Details -->
+  <text x="146" y="248" class="font" font-size="12.5" font-weight="700" fill="#334155">RESOLVED AGENT TARGET (RE-AUTHORIZED ON LAUNCH)</text>
+
+  <rect x="146" y="260" width="628" height="124" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="166" y="288" class="font" font-size="12.5" font-weight="600" fill="#64748b">Project Directory</text>
+  <text x="330" y="288" class="mono" font-size="12.5" fill="#0f172a">/srv/projects/example-app</text>
+  <line x1="166" y1="302" x2="754" y2="302" stroke="#f1f5f9"/>
+
+  <text x="166" y="328" class="font" font-size="12.5" font-weight="600" fill="#64748b">Provider / Model</text>
+  <text x="330" y="328" class="mono" font-size="12.5" fill="#0f172a">anthropic/claude-sonnet-4-5</text>
+  <line x1="166" y1="342" x2="754" y2="342" stroke="#f1f5f9"/>
+
+  <text x="166" y="368" class="font" font-size="12.5" font-weight="600" fill="#64748b">Mode / Session</text>
+  <text x="330" y="368" class="mono" font-size="12.5" fill="#0f172a">agent · New conversation (reused on future opens)</text>
+
+  <!-- Default-Off Attachment Sharing Toggle -->
+  <rect x="146" y="402" width="628" height="72" rx="10" fill="#fffbeb" stroke="#fde68a"/>
+  <!-- Toggle Switch (OFF) -->
+  <rect x="166" y="424" width="44" height="24" rx="12" fill="#cbd5e1"/>
+  <circle cx="178" cy="436" r="9" fill="#ffffff"/>
+  <text x="224" y="432" class="font" font-size="13" font-weight="700" fill="#78350f">Share validated host-local attachment paths (Off by default)</text>
+  <text x="224" y="454" class="font" font-size="12" fill="#92400e">Attachments remain isolated on the host unless you explicitly opt in above.</text>
+
+  <!-- Footer Buttons -->
+  <rect x="466" y="494" width="118" height="40" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="525" y="519" text-anchor="middle" class="font" font-size="13.5" font-weight="600" fill="#334155">Cancel</text>
+
+  <rect x="596" y="494" width="178" height="40" rx="8" fill="#2563eb"/>
+  <text x="685" y="519" text-anchor="middle" class="font" font-size="13.5" font-weight="600" fill="#ffffff">Confirm &amp; Launch</text>
+</svg>

@@ -107,3 +107,14 @@
 | `.github/workflows/ci.yml` | Read-only CI workflow running build, typecheck, unit/coverage, host tests, e2e tests, and the `CI result` gate job. |
 | `.github/workflows/daily-full-test.yml` | Scheduled daily (and manual dispatch) full verification workflow invoking `ci.yml`. |
 | `.github/workflows/release.yml` | Tag-triggered and manual dry-run release workflow isolated from PRs; only the final tag-publish job requests `contents: write`. |
+
+## User documentation and directory assets
+
+| Path | Responsibility |
+| --- | --- |
+| `README.md`, `README.zh-CN.md` | Bilingual (English and Simplified Chinese) overview, feature summary, runtime requirements, quick start, documentation index, and security summary (`README.md` is included in the release allowlist). |
+| `docs/configuration-and-http-guide.md`, `docs/configuration-and-http-guide.zh-CN.md` | Bilingual `schemaVersion: 2` configuration reference (`config.json` and `callers/<callerId>.json`), permission rules, token rotation/revocation, declarative webhook mapping, HTTP/1.1 API contract, rate limits, status codes, and retry patterns. |
+| `docs/operations-and-troubleshooting.md`, `docs/operations-and-troubleshooting.zh-CN.md` | Bilingual runtime comparison (full Orca / Electron Serve with virtual display vs unsupported standalone `orcad`), headless push semantics, transport boundaries, install/upgrade/uninstall steps, and troubleshooting matrix. |
+| `docs/architecture-and-privacy.md`, `docs/architecture-and-privacy.zh-CN.md` | Bilingual `trusted-worker` architecture, Mermaid data-flow diagram, pre-install permission disclosure, `InboxAccessGuard` boundaries, sensitive redaction, attachment isolation, secondary Agent re-authorization, and retention lifecycle. |
+| `docs/directory/listing.en.md`, `docs/directory/listing.zh-CN.md` | Bilingual Orca plugin directory listing copy (tagline, summary, features, capability disclosures, runtime requirements, privacy statement, and community plugin disclaimer). |
+| `docs/directory/assets/inbox-split-light.svg`, `docs/directory/assets/inbox-attachments-dark.svg`, `docs/directory/assets/agent-handoff-confirm.svg` | Synthetic, self-contained SVG screenshots for directory listings (desktop split view, dark-mode image & on-demand PDF preview, and Agent handoff confirmation dialog). |
