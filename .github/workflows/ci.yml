@@ -28,12 +28,18 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 22
+      - name: Verify clean checkout release tree (no build)
+        run: node scripts/release-dry-run.mjs
       - name: Install dependencies (clean lockfile install)
         run: npm ci
       - name: Typecheck
         run: npm run check
       - name: Build
         run: npm run build
+      - name: Verify committed dist/ matches fresh build
+        run: |
+          git diff --exit-code dist/
+          test -z "$(git status --porcelain dist/)"
       - name: Unit tests and coverage
         run: npm run test:coverage
 

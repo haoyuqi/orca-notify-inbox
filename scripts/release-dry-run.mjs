@@ -186,6 +186,48 @@ export function runReleaseDryRun({ rootDir = process.cwd(), tag = '' } = {}) {
     }
   }
 
+  // Verify manifest runtime entrypoints exist in the checked-out tree and release allowlist
+  if (manifest) {
+    const releaseFileSet = new Set(releaseFiles);
+    const checkManifestAsset = (rawPath, label) => {
+      if (typeof rawPath !== 'string' || rawPath.trim() === '') {
+        errors.push(`orca-plugin.json ${label} must be a non-empty relative path`);
+        return;
+      }
+      const normalized = rawPath.replace(/\\/g, '/').replace(/^\.\//, '');
+      if (normalized.startsWith('/') || normalized.split('/').includes('..')) {
+        errors.push(`Unsafe path in orca-plugin.json ${label}: ${rawPath}`);
+        return;
+      }
+      const absPath = path.join(rootDir, normalized);
+      if (!fs.existsSync(absPath)) {
+        errors.push(`Missing file referenced by orca-plugin.json ${label}: ${normalized}`);
+        return;
+      }
+      const stat = fs.lstatSync(absPath);
+      if (stat.isSymbolicLink() || !stat.isFile()) {
+        errors.push(`orca-plugin.json ${label} must be a regular non-symlink file: ${normalized}`);
+        return;
+      }
+      if (releaseFileSet.size > 0 && !releaseFileSet.has(normalized)) {
+        errors.push(`orca-plugin.json ${label} is not included in package.json "files": ${normalized}`);
+      }
+    };
+
+    if (manifest.main !== undefined || manifest.execution === 'trusted-worker') {
+      checkManifestAsset(manifest.main, '"main"');
+    }
+    const panels = manifest.contributes?.panels;
+    if (Array.isArray(panels)) {
+      for (const panel of panels) {
+        if (panel && typeof panel === 'object' && panel.entry !== undefined) {
+          const panelLabel = typeof panel.id === 'string' && panel.id ? `panel "${panel.id}" entry` : 'panel entry';
+          checkManifestAsset(panel.entry, panelLabel);
+        }
+      }
+    }
+  }
+
   return {
     ok: errors.length === 0,
     tag: effectiveTag,

@@ -8,9 +8,8 @@ describe('build, manifest, and pipeline e2e smoke', () => {
   it('imports compiled build output and default worker entrypoint from dist/', async () => {
     const distEntry = path.resolve('dist/index.js');
     const workerEntry = path.resolve('dist/worker/main.js');
-    if (!fs.existsSync(distEntry) || !fs.existsSync(workerEntry)) {
-      execFileSync('npm', ['run', 'build'], { stdio: 'pipe' });
-    }
+    assert.equal(fs.existsSync(distEntry), true, 'Expected compiled dist/index.js to exist');
+    assert.equal(fs.existsSync(workerEntry), true, 'Expected compiled dist/worker/main.js to exist');
     const mod = await import(`file://${distEntry}`);
     const meta = mod.getPluginMetadata();
     assert.equal(meta.id, 'notify-inbox');
