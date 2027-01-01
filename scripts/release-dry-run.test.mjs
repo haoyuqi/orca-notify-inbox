@@ -128,4 +128,28 @@ describe('release dry-run validator', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('rejects missing manifest main entrypoint or panel entry in a clean checkout without build', () => {
+    const dir = createFixture({
+      pkg: {
+        files: ['orca-plugin.json', 'LICENSE', 'README.md', 'dist/'],
+      },
+      manifest: {
+        manifestVersion: 2,
+        execution: 'trusted-worker',
+        main: 'dist/worker/main.js',
+        contributes: {
+          panels: [{ id: 'inbox', entry: 'panel/index.html' }],
+        },
+      },
+    });
+    try {
+      const result = runReleaseDryRun({ rootDir: dir, tag: 'v0.1.0' });
+      assert.equal(result.ok, false);
+      assert.ok(result.errors.some((e) => e.includes('dist/worker/main.js')));
+      assert.ok(result.errors.some((e) => e.includes('panel/index.html')));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

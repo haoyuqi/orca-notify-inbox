@@ -47,8 +47,22 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install dependencies and build
-        run: npm ci && npm run build
+      - name: Verify clean checkout release tree (no build)
+        id: dryrun
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+        run: |
+          node scripts/release-dry-run.mjs
+          resolved_tag="${RELEASE_TAG:-v$(node -p "JSON.parse(require('node:fs').readFileSync('package.json','utf8')).version")}"
+          echo "tag=$resolved_tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies and verify committed dist/ freshness
+        run: |
+          npm ci
+          npm run build
+          git diff --exit-code dist/
+          test -z "$(git status --porcelain dist/)"
 
       - name: Verify release dry-run script tests
         run: node --test scripts/release-dry-run.test.mjs
@@ -58,16 +72,6 @@ jobs:
         run: |
           git fetch origin main --depth=1 || git fetch origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-
-      - name: Run release dry-run checks (no external writes)
-        id: dryrun
-        env:
-          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
-        run: |
-          node scripts/release-dry-run.mjs
-          resolved_tag="${RELEASE_TAG:-v$(node -p "JSON.parse(require('node:fs').readFileSync('package.json','utf8')).version")}"
-          echo "tag=$resolved_tag" >> "$GITHUB_OUTPUT"
-          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
   acceptance:
     name: Release acceptance
