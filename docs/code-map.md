@@ -102,7 +102,8 @@
 | `tsconfig.json`, `tsconfig.build.json` | Strict TypeScript type-checking (`npm run check`) and `dist/` build output (`npm run build`). |
 | `scripts/release-dry-run.mjs` | Offline release dry-run validator checking SemVer tag, `package.json` / `orca-plugin.json` version alignment, Orca manifest format 2 rules, MIT `LICENSE`, and release file allowlist/blocklist without writing to external services. |
 | `scripts/release-dry-run.test.mjs` | Unit tests covering valid and invalid release dry-run scenarios in isolated temporary directories. |
-| `test/unit/`, `test/host/`, `test/e2e/` | Unit, host-boundary, and end-to-end test suites run via Node's native test runner. |
+| `test/unit/`, `test/host/`, `test/e2e/` | Unit, host-boundary/regression (`test/host/host-boundary.test.ts`, `test/host/host-regression.test.ts`), and end-to-end smoke/security/UI/privacy regression suites (`test/e2e/pipeline-smoke.test.ts`, `test/e2e/http-security-regression.test.ts`, `test/e2e/inbox-ui-privacy-regression.test.ts`) run via Node's native test runner. |
+| `docs/regression-matrix.md` | Traceable compatibility, security, reliability, and privacy regression matrix mapping requirements to automated suites, manual acceptance blockers, and reproduction commands. |
 | `.github/workflows/ci.yml` | Read-only CI workflow running build, typecheck, unit/coverage, host tests, e2e tests, and the `CI result` gate job. |
 | `.github/workflows/daily-full-test.yml` | Scheduled daily (and manual dispatch) full verification workflow invoking `ci.yml`. |
 | `.github/workflows/release.yml` | Tag-triggered and manual dry-run release workflow isolated from PRs; only the final tag-publish job requests `contents: write`. |
